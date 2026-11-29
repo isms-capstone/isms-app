@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Camera, CheckCircle2, ClipboardList, Paperclip } from "lucide-react";
 import { CompanyMark } from "@/components/layout/sidebar";
 import { StatusBadge } from "@/components/cases/case-badges";
@@ -22,6 +22,15 @@ export default function ReportPage() {
 
   const [cases, setCases] = useState<PortalCase[]>([]);
   const [status, setStatus] = useState("loading");
+  const [identity, setIdentity] = useState<{ name?: string; product?: string; context?: string } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/portal/identity", { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then(setIdentity)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +57,7 @@ export default function ReportPage() {
     };
   }, [ticket]);
 
-  function choose(file: File | null) {
+    function choose(file: File | null) {
     if (
       file &&
       (!["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
@@ -60,6 +69,19 @@ export default function ReportPage() {
     setError("");
     setImage(file);
   }
+  const choosePasted = useEffectEvent((file: File) => choose(file));
+  // Paste a screenshot from anywhere on the page, not only inside the form.
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      if (event.defaultPrevented) return;
+      const pasted = [...(event.clipboardData?.files ?? [])].find((file) => file.type.startsWith("image/"));
+      if (!pasted) return;
+      event.preventDefault();
+      choosePasted(pasted);
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
 
   return (
     <main id="main-content" className="min-h-screen">
@@ -67,7 +89,7 @@ export default function ReportPage() {
         <CompanyMark />
         <div>
           <strong>Deverhood HT</strong>
-          <p className="text-muted text-xs">ISMS · Product Support</p>
+          <p className="text-muted text-xs">ศูนย์ช่วยเหลือลูกค้า</p>
         </div>
       </header>
       <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
@@ -104,6 +126,12 @@ export default function ReportPage() {
               <p role="status" className="form-message flex items-center gap-2">
                 <CheckCircle2 size={18} aria-hidden /> รับเรื่องแล้ว หมายเลขเคส{" "}
                 {ticket}
+              </p>
+            )}
+            {!ticket && status === "ready" && identity && (
+              <p className="field-hint mt-2">
+                แจ้งในนาม <strong>{identity.name || "ผู้ใช้ผลิตภัณฑ์"}</strong> · {identity.product}
+                {identity.context ? ` · ${identity.context}` : ""} — ระบบแนบหน้าจอที่กดแจ้งและอุปกรณ์ให้อัตโนมัติ
               </p>
             )}
             {!ticket && status === "ready" && (
@@ -175,9 +203,10 @@ export default function ReportPage() {
                     เลือกไฟล์หรือวางภาพจากคลิปบอร์ด · PNG, JPEG, WebP · ไม่เกิน
                     10 MB
                   </span>
+                  <span className="button button-secondary self-start">เลือกภาพ</span>
                   <input
                     aria-label="แนบภาพหน้าจอ"
-                    className="w-full text-sm"
+                    className="sr-only"
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     onChange={(event) =>

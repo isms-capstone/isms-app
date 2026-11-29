@@ -91,7 +91,14 @@ const deliveryLabels: Record<string, string> = {
   manual_follow_up: "ไม่มีช่องทางอัตโนมัติ — ทีมต้องแจ้งลูกค้าเอง",
 };
 
-export function WorklogPanel({ ticket }: { ticket: Ticket }) {
+export function WorklogPanel({
+  ticket,
+  onCustomerReply,
+}: {
+  ticket: Ticket;
+  /** A customer reply changes first response and SLA, so the page refreshes them. */
+  onCustomerReply?: () => void;
+}) {
   const { session } = useSession();
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [total, setTotal] = useState(0);
@@ -170,6 +177,7 @@ export function WorklogPanel({ ticket }: { ticket: Ticket }) {
       setFilter("all");
       setBody("");
       setMessage("บันทึกข้อความแล้ว");
+      if (kind === "public_reply") onCustomerReply?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
     } finally {

@@ -3378,3 +3378,8 @@ textarea:focus {
   min-height: 32px;
   justify-self: start;
 }
+
+/* QA: keep "Tier 2" on one line in queue tables */
+.case-table .tier-label {
+  white-space: nowrap;
+}

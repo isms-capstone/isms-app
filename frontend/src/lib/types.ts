@@ -37,6 +37,8 @@ export type SelectionContext = {
 };
 export type Ticket = {
   id: number;
+  /** Display names filled by GET /tickets/{id}. */
+  labels?: Partial<Record<"product_instance" | "module" | "category" | "symptom" | "team" | "assignee" | "owner", string | null>> | null;
   ticket_no: string | null;
   subject: string | null;
   description: string | null;

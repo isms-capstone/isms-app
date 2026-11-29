@@ -38,7 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (active) setSession(data);
       })
       .catch(() => {
-        if (active) router.replace("/login");
+        if (active) router.replace(loginUrl());
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -50,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handler = () => {
       setSession(null);
-      router.replace("/login");
+      router.replace(loginUrl());
     };
     window.addEventListener("isms:unauthorized", handler);
     return () => window.removeEventListener("isms:unauthorized", handler);
@@ -78,4 +78,9 @@ export function useSession() {
   const context = useContext(SessionContext);
   if (!context) throw new Error("SessionProvider required");
   return context;
+}
+
+function loginUrl() {
+  const here = window.location.pathname + window.location.search;
+  return here && here !== "/" ? `/login?next=${encodeURIComponent(here)}` : "/login";
 }

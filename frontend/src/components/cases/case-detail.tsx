@@ -44,7 +44,8 @@ export function CaseDetail({ id }: { id: number }) {
     [reported, setReported] = useState(""),
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState(""),
-    [attempt, setAttempt] = useState(0);
+    [attempt, setAttempt] = useState(0),
+    [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (preview || !session) return;
@@ -73,7 +74,7 @@ export function CaseDetail({ id }: { id: number }) {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [preview, session, id, attempt]);
+  }, [preview, session, id, attempt, refresh]);
 
   async function save(path: string, body: unknown) {
     setSaving(true);
@@ -141,6 +142,16 @@ export function CaseDetail({ id }: { id: number }) {
                     : customer || "ยังไม่ระบุ",
                 ],
                 ["ผู้แจ้ง", reporter || "ยังไม่ระบุ"],
+                ["ระบบที่ลูกค้าใช้งาน", ticket.labels?.product_instance || "ยังไม่ระบุ"],
+                [
+                  "โมดูล / ประเภทปัญหา",
+                  [ticket.labels?.module, ticket.labels?.category].filter(Boolean).join(" · ") ||
+                    "ยังไม่จัดหมวดหมู่",
+                ],
+                [
+                  "ผู้ดำเนินการ / ทีม",
+                  [ticket.labels?.assignee || "ยังไม่มีผู้รับ", ticket.labels?.team].filter(Boolean).join(" · "),
+                ],
                 ["สถานะ", statusNames[ticket.status] || ticket.status],
                 [
                   "เวลาที่ลูกค้าแจ้ง",
@@ -370,7 +381,7 @@ export function CaseDetail({ id }: { id: number }) {
           {!preview && ticket && (
             <RoutingPanel
               ticketId={ticket.id}
-              revision={`${ticket.status}:${ticket.assignee_id}:${attempt}`}
+              revision={`${ticket.status}:${ticket.assignee_id}:${attempt}:${refresh}`}
               onChanged={() => setAttempt((x) => x + 1)}
             />
           )}
@@ -419,7 +430,11 @@ export function CaseDetail({ id }: { id: number }) {
             <RequestWorkflow ticket={ticket} onUpdated={setTicket} />
           )}
           {!preview && session?.can_create_cases && (
-            <WorklogPanel key={`worklog:${ticket.id}:${attempt}`} ticket={ticket} />
+            <WorklogPanel
+              key={`worklog:${ticket.id}:${attempt}`}
+              ticket={ticket}
+              onCustomerReply={() => setRefresh((n) => n + 1)}
+            />
           )}
           {!preview && (
             <TicketRelationships id={id} editable={Boolean(editable && session?.role !== "Developer")}

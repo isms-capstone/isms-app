@@ -156,7 +156,10 @@ def test_draft_and_minimal_new(capture):
     assert record['ticket_no'].startswith('DVHT-') and len(record['ticket_no']) == 17
     assert record['created_at'].endswith('Z') and record['reported_at'].endswith('Z')
     assert elapsed < 500, f'Local/CI normal-fixture latency {elapsed:.1f}ms'
-    assert client.get(f"/api/v1/tickets/{record['id']}").json() == record
+    fetched = client.get(f"/api/v1/tickets/{record['id']}").json()
+    assert fetched.pop("labels")["owner"]  # display names only on the read endpoint
+    record.pop("labels", None)
+    assert fetched == record
     assert client.delete(f"/api/v1/tickets/{record['id']}").status_code == 405
 
 

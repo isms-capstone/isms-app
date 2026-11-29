@@ -58,12 +58,12 @@ test("Administration links open native pages and save settings through the front
   ).toBeVisible();
   await add();
   await page.getByRole("textbox", { name: "ชื่อ", exact: true }).fill(key);
-  await select("เงื่อนไข", "severity");
-  await select("ค่าที่ต้องตรงกัน", "S2");
+  await select("เงื่อนไข", "ความรุนแรง");
+  await select("ค่าที่ต้องตรงกัน", "S2 สูง");
   await select("ทีมที่รับเคส", key);
   await save();
   await expect(page.getByRole("row", { name: new RegExp(key) })).toContainText(
-    "severity = S2",
+    "ความรุนแรง = S2 สูง",
   );
 });
 

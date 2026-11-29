@@ -17,6 +17,7 @@ LEVELS = ("S1", "S2", "S3", "S4")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 COUNTING = frozenset(OPEN_STATUSES) - {"PENDING_CUSTOMER"}
 MONITORED = (*OPEN_STATUSES, "RESOLVED")
+CLOCK_NAMES = {"first_response": "ตอบสนองครั้งแรก", "resolution": "แก้ไขให้เสร็จ"}
 
 
 def utcnow():
@@ -88,7 +89,7 @@ def apply_exam_window(db, ticket, now):
         ticket.severity = LEVELS[LEVELS.index(base) - 1]
         notify(db, ticket, leaders(db, ticket), "sla_exam_upgrade",
                f"sla-exam:{ticket.id}:{base}",
-               f"{ticket.ticket_no}: exam window priority raised from {base} to {ticket.severity}", now)
+               f"{ticket.ticket_no}: อยู่ในช่วงสอบจริง ยกระดับความรุนแรงจาก {base} เป็น {ticket.severity}", now)
 
 
 def intervals_for(db, ticket):
@@ -244,13 +245,14 @@ def run_sla_checks(db, now=None):
                     if crossed:
                         count += notify(db, ticket, recipients, "sla_breach" if threshold == 100 else "sla_warning",
                                         f"sla:{ticket.id}:{name}:{threshold}",
-                                        f"{ticket.ticket_no}: SLA {name.replace('_', ' ')} {threshold}%", now)
+                                        (f"{ticket.ticket_no}: เกิน SLA {CLOCK_NAMES[name]} แล้ว" if threshold == 100
+                                         else f"{ticket.ticket_no}: SLA {CLOCK_NAMES[name]} ใช้ไปแล้ว {threshold}%"), now)
         if ticket.status == "PENDING_CUSTOMER" and schedule.day_seconds > 0:
             pause = intervals_for(db, ticket)[-1]
             cycle = schedule.seconds(pause.started_at, now) // (2 * schedule.day_seconds)
             if cycle:
                 count += notify(db, ticket, recipients, "sla_customer_followup",
                                 f"sla-followup:{ticket.id}:{pause.id}:{cycle}",
-                                f"{ticket.ticket_no}: Follow up with customer ({ticket.pending_customer_reason or 'awaiting reply'})"[:1000], now)
+                                f"{ticket.ticket_no}: ติดตามลูกค้า — รอ {ticket.pending_customer_reason or 'คำตอบจากลูกค้า'}"[:1000], now)
         db.commit()
     return count

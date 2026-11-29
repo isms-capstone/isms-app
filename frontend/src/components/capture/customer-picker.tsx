@@ -100,7 +100,7 @@ export function CustomerPicker({
         ลูกค้า / ผู้แจ้ง <span className="required">*</span>
       </label>
       <div className="customer-picker-row">
-        <div className="combobox-wrap">
+        <div className="combobox-wrap" hidden={Boolean(value)}>
           <div className="customer-search-control">
             <Search size={18} aria-hidden="true" />
             <Input
@@ -186,7 +186,7 @@ export function CustomerPicker({
               size="sm"
               onClick={() => {
                 onChange(null);
-                inputRef.current?.focus();
+                setTimeout(() => inputRef.current?.focus(), 0);
               }}
             >
               เปลี่ยนลูกค้า

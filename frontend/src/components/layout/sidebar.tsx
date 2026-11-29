@@ -48,7 +48,7 @@ export function CompanyMark() {
     </span>
   );
 }
-const ROLE_NAMES: Record<string, string> = {
+export const ROLE_NAMES: Record<string, string> = {
   Admin: "ผู้ดูแลระบบ",
   Agent: "เจ้าหน้าที่ Tier 2",
   Specialist: "ผู้เชี่ยวชาญ Tier 1",

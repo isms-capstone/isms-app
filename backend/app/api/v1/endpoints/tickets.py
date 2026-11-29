@@ -869,7 +869,32 @@ def ticket(ticket_id: int, db: Session = Depends(get_db)):
     row = get_record(db, Ticket, ticket_id)
     row.sla = sla_engine.measurement(db, row)
     row.sla_breached = row.sla_breached or bool(row.sla and row.sla['breached'])
+    row.labels = ticket_labels(db, row)
     return row
+
+
+def ticket_labels(db, row):
+    """Names shown on the case page so staff never see bare ids."""
+    from app.db.models.master_data import Module, ProblemType, Symptom
+    from app.db.models.user import Team
+
+    def name(model, record_id, attribute='name'):
+        record = db.get(model, record_id) if record_id else None
+        return getattr(record, attribute, None) if record else None
+
+    def person(user_id):
+        user = db.get(User, user_id) if user_id else None
+        return (user.full_name or user.username) if user else None
+
+    return {
+        'product_instance': name(ProductInstance, row.product_instance_id),
+        'module': name(Module, row.module_id),
+        'category': name(ProblemType, row.category_id),
+        'symptom': name(Symptom, row.symptom_id),
+        'team': name(Team, row.team_id),
+        'assignee': person(row.assignee_id),
+        'owner': person(row.owner_id),
+    }
 
 
 @router.get('/tickets/{ticket_id}/lifecycle-options')

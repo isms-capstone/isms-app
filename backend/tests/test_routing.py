@@ -800,3 +800,15 @@ def test_developer_cannot_open_close_or_link_cases(routing):
     assert r.client.get("/api/v1/admin/audit-log").status_code == 200
     r.login("auditor")
     assert r.client.get("/api/v1/admin/audit-log").status_code == 403
+
+
+def test_handoff_and_return_notify_the_new_assignee(routing):
+    """The person who receives a case gets an in-app notification straight away."""
+    r = routing
+    case = r.create()
+    assert handoff(r, case).status_code == 200
+    with r.factory() as db:
+        notes = db.scalars(select(RoutingNotification).where(
+            RoutingNotification.ticket_id == case, RoutingNotification.kind == "case_assigned")).all()
+        assert [n.recipient_id for n in notes] == [r.ids["specialist"]]
+        assert "ส่งต่อมาให้คุณ" in notes[0].message

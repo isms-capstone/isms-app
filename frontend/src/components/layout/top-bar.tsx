@@ -1,5 +1,6 @@
 "use client";
 import { Notifications } from "@/components/routing/notifications";
+import { ROLE_NAMES } from "@/components/layout/sidebar";
 import { useState } from "react";
 import { Search as GetSearch } from "@DeverhoodHT/get-design";
 import { PanelLeftClose, ChevronRight, LogOut } from "lucide-react";
@@ -55,7 +56,7 @@ export function TopBar({
           <div>
             <strong>{session?.username}</strong>
             <small>
-              {session?.role === "Agent" ? "Tier 2" : session?.role}
+              {ROLE_NAMES[session?.role ?? ""] ?? session?.role}
             </small>
           </div>
           <Button

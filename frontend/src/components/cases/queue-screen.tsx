@@ -43,23 +43,36 @@ function dateRange(filters: Filters, now: Date) {
   return {};
 }
 
-export function QueueScreen({
-  view = "work",
-  initialQuery = "",
-  product,
-}: {
+// SRS 12.3: "งานของฉัน" opens on the cases this person is working on.
+const WORKER_ROLES = new Set(["Agent", "Specialist", "Developer"]);
+
+type QueueProps = {
   view?: "work" | "all" | "unassigned";
   initialQuery?: string;
   /** Product code from the URL, e.g. "examplus". */
   product?: string;
-}) {
+};
+
+export function QueueScreen(props: QueueProps) {
+  // The default tab depends on the role, which is known only once the session loads.
+  const { session } = useSession();
+  return <QueueBody key={session?.role ?? ""} {...props} />;
+}
+
+function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
   const { session, preview, href } = useSession();
   const [data, setData] = useState<QueueData | null>(preview ? previewData : null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
     [updated, setUpdated] = useState<Date | null>(null);
   const [query, setQuery] = useState(initialQuery),
-    [scope, setScope] = useState<Scope>(view === "unassigned" ? "unassigned" : "open"),
+    [scope, setScope] = useState<Scope>(
+      view === "unassigned"
+        ? "unassigned"
+        : view === "work" && WORKER_ROLES.has(session?.role ?? "")
+          ? "mine"
+          : "open",
+    ),
     [filters, setFilters] = useState<Filters>({ ...emptyFilters }),
     [pending, setPending] = useState<Filters>({ ...emptyFilters }),
     [drawer, setDrawer] = useState(false),

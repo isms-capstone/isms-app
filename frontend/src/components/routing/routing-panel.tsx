@@ -15,6 +15,14 @@ import {
   routingDate,
   duration,
 } from "@/lib/routing-types";
+const SUCCESS_MESSAGES: Record<string, string> = {
+  respond: "เริ่มดำเนินการแล้ว เคสอยู่ในความรับผิดชอบของคุณ",
+  "self-assign": "รับเคสแล้ว",
+  assign: "มอบหมายเคสแล้ว",
+  handoff: "ส่งต่อเคสแล้ว ผู้รับได้รับแจ้งเตือน",
+  return: "ส่งคืนเคสแล้ว ผู้รับได้รับแจ้งเตือน",
+};
+
 // Reasons recorded in English before the Thai wording was introduced.
 const legacyReasons: Record<string, string> = {
   "Picked from the queue": "รับเคสจากคิว",
@@ -84,7 +92,7 @@ export function RoutingPanel({
       setReason("");
       setChecked("");
       setRequested("");
-      setMessage("บันทึกการส่งงานแล้ว");
+      setMessage(SUCCESS_MESSAGES[kind] ?? "บันทึกแล้ว");
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");

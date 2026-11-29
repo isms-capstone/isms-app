@@ -9,12 +9,29 @@ import { SelectControl, TextArea } from "@/components/ui/company-fields";
 import { Button, Input } from "@/components/ui/primitives";
 import { all, api } from "@/lib/api";
 import { masterCollections, type Collection } from "./master-data-config";
+import { channelNames, severityNames, statusNames } from "@/lib/types";
+import { ROLE_NAMES } from "@/components/layout/sidebar";
 
 type Row = {
   id: number;
   name: string;
   is_active: boolean;
 } & Record<string, string | number | boolean | null>;
+
+const CHOICE_LABELS: Record<string, string> = {
+  product_id: "ผลิตภัณฑ์",
+  module_id: "โมดูล",
+  problem_type_id: "ประเภทปัญหา",
+  ticket_type_id: "ประเภทเคส",
+  symptom_id: "อาการ",
+  service_stage_id: "ช่วงเวลาสอบ",
+  severity: "ความรุนแรง",
+  status: "สถานะ",
+  channel: "ช่องทาง",
+  ...statusNames,
+  ...channelNames,
+  ...Object.fromEntries(Object.entries(severityNames).map(([id, name]) => [id, `${id} ${name}`])),
+};
 
 export function MasterDataScreen({ section }: { section: string }) {
   const { session } = useSession();
@@ -24,7 +41,7 @@ export function MasterDataScreen({ section }: { section: string }) {
   const selected = permitted.find(([key]) => key === section);
 
   return (
-    <AppShell title="Master Data">
+    <AppShell title="ข้อมูลหลักและหมวดหมู่">
       <div className="page-heading master-data-heading">
         <div>
           <h1>
@@ -84,7 +101,10 @@ export function MasterDataCollection({
   const titleId = useId();
   const systems = section === "customer-systems";
   const users = section === "users";
-  const title = (row: Row) => String(row[config.titleKey ?? "name"]);
+  const title = (row: Row) => {
+    const text = String(row[config.titleKey ?? "name"]);
+    return config.path.endsWith("/roles") ? ROLE_NAMES[text] ?? text : text;
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -279,8 +299,19 @@ export function MasterDataCollection({
   }
 
   const referenceFields = config.fields.filter((field) => field.source);
-  const referenceName = (key: string, source: string, row: Row) =>
-    data?.references[source]?.find((item) => item.id === row[key])?.name;
+  const referenceName = (key: string, source: string, row: Row) => {
+    const name = data?.references[source]?.find((item) => item.id === row[key])?.name;
+    return key === "role_id" && name ? ROLE_NAMES[String(name)] ?? name : name;
+  };
+  // Automation rules store a field key and a raw value; show both by name.
+  const conditionValue = (row: Row) => {
+    const field = config.fields.find((item) => item.key === "condition_value");
+    const option = field?.sourceBy?.[String(row.condition_field)];
+    const value = String(row.condition_value ?? "");
+    if (option?.source)
+      return data?.references[option.source]?.find((item) => String(item.id) === value)?.name ?? value;
+    return CHOICE_LABELS[value] ?? value;
+  };
   const needle = query.trim().toLowerCase();
   const rows = data?.rows.filter(
     (row) =>
@@ -387,7 +418,9 @@ export function MasterDataCollection({
                               </option>
                             ))
                         : choices?.map((choice) => (
-                            <option key={choice}>{choice}</option>
+                            <option key={choice} value={choice}>
+                              {CHOICE_LABELS[choice] ?? choice}
+                            </option>
                           ))}
                     </SelectControl>
                   ) : field.type === "textarea" ? (
@@ -483,7 +516,7 @@ export function MasterDataCollection({
                               row.email,
                               row.full_name,
                               row.condition_field &&
-                                `${row.condition_field} = ${row.condition_value}`,
+                                `${CHOICE_LABELS[String(row.condition_field)] ?? row.condition_field} = ${conditionValue(row)}`,
                               row.timezone,
                               row.holiday_date,
                               ...referenceFields.map((field) =>

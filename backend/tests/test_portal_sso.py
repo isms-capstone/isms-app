@@ -74,5 +74,18 @@ def test_product_grant_intake_and_reply_scope(capture, monkeypatch, tmp_path):
     assert reply.status_code == 201, reply.text
     with factory() as db:
         assert db.get(PortalEmail, reply.json()["id"]).recipient == "customer@example.org"
-    assert [r["body"] for r in client.post(base + "/status", data={"token": token}).json()[0]["replies"]] == ["Visible"]
+        # POR-06: a portal reply notifies by e-mail even when the case came from another channel.
+        db.get(Ticket, ticket_id).channel = "phone"
+        db.commit()
+    phone_reply = client.post(f"/api/v1/tickets/{ticket_id}/worklogs", json={
+        "kind": "public_reply", "channel": "portal", "body": "Also visible",
+    })
+    assert phone_reply.status_code == 201, phone_reply.text
+    with factory() as db:
+        assert db.get(PortalEmail, phone_reply.json()["id"]).recipient == "customer@example.org"
+        db.get(Ticket, ticket_id).channel = "portal"
+        db.commit()
+    labels = client.get(f"/api/v1/tickets/{ticket_id}").json()["labels"]
+    assert labels["product_instance"] and labels["module"]
+    assert [r["body"] for r in client.post(base + "/status", data={"token": token}).json()[0]["replies"]] == ["Visible", "Also visible"]
     assert client.post(base + "/status", data={"token": grant(sub="someone-else")}).json() == []

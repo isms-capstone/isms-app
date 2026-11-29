@@ -254,8 +254,21 @@ def record(
         initialize_interval(db, ticket, now, history.id)
     assign_responsible_team(db, ticket, actor.id if actor else None, now)
     db.flush()
+    # Tell the new assignee straight away; acknowledging your own case needs no alert.
+    if target and (actor is None or target.id != actor.id) and kind in ASSIGNMENT_MESSAGES:
+        notify(db, ticket, [target], "case_assigned", f"assigned:{event.id}",
+               f"{ticket.ticket_no}: {ASSIGNMENT_MESSAGES[kind]} (Tier {tier}) — {reason}"[:1000], now)
     # owner_id, ticket_no, status and created_at deliberately stay unchanged.
     return event
+
+
+ASSIGNMENT_MESSAGES = {
+    "handoff": "มีเคสส่งต่อมาให้คุณ",
+    "assign": "หัวหน้าทีมมอบหมายเคสให้คุณ",
+    "return": "เคสถูกส่งคืนให้คุณพร้อมคำแนะนำ",
+    "auto_escalate": "ระบบส่งต่อเคส S1 ให้คุณอัตโนมัติ",
+    "bulk_handover": "มีเคสถูกส่งมอบให้คุณ",
+}
 
 
 def handoff(db, ticket_id, body, user):

@@ -85,6 +85,23 @@ const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const ATTACHMENT_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/pdf|video\/(mp4|webm)|application\/(zip|gzip|x-gzip|x-zip-compressed))$/;
 const ATTACHMENT_EXTENSIONS = /\.(jpe?g|png|webp|gif|pdf|mp4|webm|zip|gz)$/i;
 
+// SRS 13.1 severity matrix: [during a live exam, outside exams].
+const SEVERITY_MATRIX: Record<string, [string, string]> = {
+  organization: ["S1", "S2"],
+  group: ["S2", "S3"],
+  single_user: ["S3", "S3"],
+  non_disruptive: ["S3", "S4"],
+};
+function suggestedSeverityText(impact: string, examWindow: boolean | null | undefined) {
+  const pair = SEVERITY_MATRIX[impact];
+  if (!pair) return "ระบบเสนอเมื่อบันทึก";
+  const [during, outside] = pair;
+  const label = (level: string) => `${level} ${severityNames[level] || ""}`.trim();
+  if (examWindow === true) return `${label(during)} (ระบบเสนอ · ช่วงสอบจริง)`;
+  if (examWindow === false || during === outside) return `${label(outside)} (ระบบเสนอ)`;
+  return `${label(outside)} (ระบบเสนอ) · ถ้าอยู่ในช่วงสอบจริงจะเป็น ${label(during)}`;
+}
+
 export function CaptureScreen() {
   const { session, preview, href } = useSession();
   const router = useRouter();
@@ -809,7 +826,7 @@ export function CaptureScreen() {
                   {categories.severity
                     ? `${categories.severity} ${severityNames[categories.severity] || ""}`
                     : categories.impact_scope
-                      ? "ระบบเสนอจากขอบเขตผลกระทบ"
+                      ? suggestedSeverityText(categories.impact_scope, categories.is_exam_window)
                       : "ยังไม่ระบุ · SLA เริ่มนับเมื่อระบุขอบเขตผลกระทบในรายละเอียดเพิ่มเติม"}
                 </dd>
               </dl>
