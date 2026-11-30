@@ -125,7 +125,8 @@ def timeline(ticket_id: int, db: Session = Depends(get_db), offset: int = Query(
         description = {'similarity_decision': 'บันทึกการตัดสินใจจากเคสที่คล้ายกัน',
                        'request_start': 'เริ่มดำเนินคำขอ', 'request_fulfil': 'ส่งมอบผลคำขอ',
                        'request_confirm': 'ยืนยันและปิดคำขอ',
-                       'ticket_fields_updated': 'เปลี่ยนข้อมูลสำคัญของเคส'}.get(row.event, 'บันทึกหมวดหมู่')
+                       'ticket_fields_updated': 'เปลี่ยนข้อมูลสำคัญของเคส',
+                       'team_assigned': 'กฎอัตโนมัติกำหนดทีมที่รับผิดชอบ'}.get(row.event, 'บันทึกหมวดหมู่')
         events.append({'id': f'audit-{row.id}', 'kind': 'relationship_received' if incoming else row.event,
             'created_at': utc(row.created_at), 'actor_id': row.actor_id,
             'actor': actors.get(row.actor_id) if row.actor_id else 'ระบบ',

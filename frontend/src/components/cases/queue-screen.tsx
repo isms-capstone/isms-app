@@ -157,6 +157,22 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
     );
   }, [preview, data, request]);
 
+  // Without filters an empty tab is good news, not a failed search.
+  const filtering =
+    Boolean(searchText.trim()) ||
+    Object.entries(filters).some(([key, value]) =>
+      Array.isArray(value) ? value.length > 0 : value !== emptyFilters[key as keyof Filters],
+    );
+  const emptyMessage = filtering
+    ? undefined
+    : {
+        mine: { title: "ยังไม่มีเคสที่คุณดำเนินการอยู่", description: "เคสที่คุณรับหรือถูกส่งต่อมาให้จะแสดงที่นี่" },
+        team: { title: "ทีมของคุณยังไม่มีเคสที่เปิดอยู่", description: "เคสที่กฎอัตโนมัติมอบให้ทีมของคุณจะแสดงที่นี่" },
+        unassigned: { title: "ไม่มีเคสที่รอผู้รับ", description: "ทุกเคสมีผู้ดำเนินการแล้ว" },
+        today: { title: "วันนี้ยังไม่มีเคสใหม่", description: "เคสที่สร้างวันนี้จะแสดงที่นี่" },
+        risk: { title: "ไม่มีเคสที่ใกล้หรือเกิน SLA", description: "ทุกเคสยังอยู่ในเวลาที่กำหนด" },
+      }[scope as string] ?? { title: "ยังไม่มีเคสที่เปิดอยู่", description: "เคสใหม่จะแสดงที่นี่" };
+
   const productName =
     product &&
     (data?.products.find((p) => p.code === product)?.name ?? product);
@@ -444,6 +460,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
               selected={selected}
               onSelected={setSelected}
               selectable={false}
+              empty={emptyMessage}
             />
           )}
         </section>

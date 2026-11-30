@@ -33,8 +33,11 @@ export function CaseTable({
   onSelected,
   total,
   selectable = true,
+  empty,
 }: {
   rows: CaseRow[];
+  /** Message when there is nothing to show; defaults to the "no match" wording. */
+  empty?: { title: string; description: string };
   /** Hide the checkbox column when the page offers no bulk action. */
   selectable?: boolean;
   /** When set, `rows` is already the current server page out of `total`. */
@@ -237,8 +240,8 @@ export function CaseTable({
       </div>
       {!rows.length && (
         <EmptyState
-          title="ไม่พบเคสตามเงื่อนไขนี้"
-          description="ลองล้างตัวกรองหรือเปลี่ยนคำค้นหา"
+          title={empty?.title ?? "ไม่พบเคสตามเงื่อนไขนี้"}
+          description={empty?.description ?? "ลองล้างตัวกรองหรือเปลี่ยนคำค้นหา"}
         />
       )}
       <footer className="table-pagination">

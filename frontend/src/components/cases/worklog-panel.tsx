@@ -27,6 +27,7 @@ const labels: Record<string, string> = {
   categorization_created: "จัดหมวดหมู่",
   attachment: "แนบไฟล์",
   ticket_fields_updated: "เปลี่ยนข้อมูลสำคัญของเคส",
+  team_assigned: "กำหนดทีมที่รับผิดชอบ",
   request_start: "เริ่มดำเนินคำขอ",
   request_fulfil: "ส่งมอบผลคำขอ",
   request_confirm: "ยืนยันและปิดคำขอ",
@@ -81,6 +82,7 @@ const fieldLabels: Record<string, string> = {
   subject: "หัวข้อ",
   description: "รายละเอียด",
   team_id: "ทีมที่รับผิดชอบ",
+  automation_rule_ids: "กฎอัตโนมัติที่ใช้",
   current_tier: "Tier",
 };
 const deliveryLabels: Record<string, string> = {
