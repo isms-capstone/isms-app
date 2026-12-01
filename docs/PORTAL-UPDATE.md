@@ -129,3 +129,27 @@ The previous frontend lockfile installation reported existing dependency audit
 findings (9 moderate / 1 critical); dependency updates are outside this change.
 
 Latest local validation: backend 185 passed / 4 skipped; Portal browser tests 6 passed; changed-file ESLint and Docker production build (including TypeScript) passed.
+
+
+## Local Demo mode (2 December 2026)
+
+`PORTAL_DEMO_ENABLED=true` plus local/test/dev APP_ENV enables a separate Demo
+email login. The local compose override enables it; the setting defaults to false.
+Production/staging reject Demo login and Demo cookies even when the flag is true.
+
+On `/portal/login`, Demo is selected by default when enabled. Choose a Product,
+enter an existing active registry contact email, and press ทดลองเข้า Portal.
+No Product password or Magic Link is used. Contact/organization and selected
+Product system must be active. Ambiguous contacts are rejected, not silently
+assigned. Demo sessions last one hour; changing/removing access or disabling the
+Demo flag rejects them. A persistent Demo banner explains that case creation
+writes to the current local database. Use development data only.
+
+The ใช้บัญชี Product tab retains actual upstream username/password authentication
+and stays unavailable until a real auth endpoint is configured. Demo does not
+verify a company Product account, send email, or call Product APIs.
+PR #17 was closed without merging. On 2 December the user requested a new PR into develop including the local Demo changes. No automatic merge is authorized.
+
+Local demo account prepared: `demo.portal@example.com` (Portal Demo, MAI-Enterprise). Verified browser login for EXAMPLUS and GETA. No password or email delivery required. Existing `lol@example.com` belongs to an organization with no active Product instances in this database.
+
+Latest Demo validation: targeted backend tests 28 passed; Portal browser tests 7 passed; changed-file ESLint and Docker frontend build passed. Live local Demo email login verified for EXAMPLUS and GETA. The earlier 185 passed / 4 skipped result predates Demo. Demo contact data is local only, not automatically seeded on other installations. Current Thai handoff: PORTAL-WORK-SUMMARY-2026-12-02.txt.

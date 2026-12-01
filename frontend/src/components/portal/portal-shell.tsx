@@ -7,6 +7,7 @@ import { CompanyMark } from "@/components/layout/sidebar";
 import { Button, cx } from "@/components/ui/primitives";
 
 export type PortalMe = {
+  demo?: boolean;
   name: string;
   organization: string;
   product?: string | null;
@@ -149,7 +150,15 @@ export function PortalShell({
           </div>
         )}
       </header>
-      <div className="portal-content">{children}</div>
+      <div className="portal-content">
+        {me?.demo && (
+          <p role="status" className="form-message mb-4">
+            โหมด Demo สำหรับพัฒนา · ไม่ได้ยืนยันบัญชีกับ Product จริง ·
+            เคสที่สร้างจะบันทึกจริง
+          </p>
+        )}
+        {children}
+      </div>
     </main>
   );
 }

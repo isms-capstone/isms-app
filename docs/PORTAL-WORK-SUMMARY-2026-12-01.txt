@@ -1,4 +1,6 @@
-﻿สรุปงาน Portal และหน้าลูกค้า ISMS
+﻿เอกสารฉบับเก่า: โปรดอ่าน PORTAL-WORK-SUMMARY-2026-12-02.txt สำหรับ Flow และสถานะส่งงานล่าสุด
+
+สรุปงาน Portal และหน้าลูกค้า ISMS
 อัปเดต 1 ธันวาคม 2569
 Branch: feature/portal_update
 
@@ -101,3 +103,17 @@ Product ที่ยังไม่ตั้งค่า API ตรวจ Login 
 - เทสหน้า Portal: 6 ผ่าน
 - Frontend lint และ Docker production build ผ่าน
 - ยังไม่ได้เชื่อม API ของบริษัทจริง
+
+
+อัปเดต 2 ธันวาคม 2569: Demo สำหรับลองในเครื่อง
+- PR #17 ปิดแล้วโดยไม่ merge และยังไม่เปิด PR ใหม่
+- แท็บ ทดลอง Demo ให้เลือก Product และกรอกอีเมลผู้ติดต่อใน ISMS ได้
+- ไม่ใช้รหัสผ่านจริง ไม่ใช้ Magic Link และไม่ได้ตรวจบัญชีกับ Product จริง
+- ต้องเป็นผู้ติดต่อที่เปิดใช้งานและองค์กรมีระบบ Product ที่เลือก
+- ต้องใช้ local/dev/test และเปิด PORTAL_DEMO_ENABLED เท่านั้น
+- production/staging ใช้ Demo ไม่ได้ แม้ตั้ง flag ไว้
+- หลังเข้าเห็นป้าย Demo และ session อายุหนึ่งชั่วโมง
+- เคสที่สร้างใน Demo จะบันทึกลงฐานข้อมูลในเครื่องจริง
+- มีแท็บ ใช้บัญชี Product สำหรับ Flow จริง แยกจาก Demo
+
+อีเมลทดลองในเครื่อง: demo.portal@example.com (Portal Demo / MAI-Enterprise) เลือก EXAMPLUS หรือ GETA ได้ ไม่ต้องใช้รหัสผ่าน ไม่ส่งอีเมลจริง ทดสอบเข้าผ่านหน้าเว็บทั้งสอง Product แล้ว

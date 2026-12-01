@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, ValidationError
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.db.models.customer import Organization
 from app.db.models.master_data import Product
 from app.db.models.product import ProductInstance
@@ -60,6 +61,10 @@ def configurations():
     except (ValueError, TypeError, ValidationError):
         # Never expose configuration (it contains credentials) to the browser.
         raise HTTPException(503, UNAVAILABLE) from None
+
+
+def demo_enabled():
+    return settings.is_local and settings.PORTAL_DEMO_ENABLED
 
 
 def public_products(db):

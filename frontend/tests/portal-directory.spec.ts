@@ -138,3 +138,56 @@ test("Public status page returns directly to login", async ({ page }) => {
     page.getByRole("heading", { name: "เข้าสู่ศูนย์ช่วยเหลือลูกค้า" }),
   ).toBeVisible();
 });
+
+test("Development Demo accepts registry email without Product password", async ({
+  page,
+}) => {
+  await page.route("**/api/portal/auth/products", (route) =>
+    route.fulfill({
+      json: {
+        demo_enabled: true,
+        products: [{ key: "product-1", name: "EXAMPLUS", ready: false }],
+      },
+    }),
+  );
+  await page.route("**/api/portal/self/me", (route) =>
+    route.fulfill({
+      json: {
+        name: "Demo",
+        organization: "School",
+        scope: "own",
+        product: "EXAMPLUS",
+        products: [{ id: 1, name: "EXAMPLUS" }],
+        systems: [],
+        demo: true,
+      },
+    }),
+  );
+  await page.route("**/api/portal/self/announcements", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/portal/self/me/cases?*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  let submitted: unknown;
+  await page.route("**/api/portal/auth/demo", (route) => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/portal/login?product=product-1");
+  await page
+    .getByRole("textbox", { name: "อีเมลผู้ติดต่อ", exact: true })
+    .fill("demo@example.org");
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "ทดลองเข้า Portal", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/portal$/);
+  expect(submitted).toEqual({
+    product: "product-1",
+    email: "demo@example.org",
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: "โหมด Demo สำหรับพัฒนา" }),
+  ).toBeVisible();
+});

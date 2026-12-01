@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
-from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
+from pydantic import BaseModel, EmailStr, Field, SecretStr, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -63,7 +63,7 @@ class ProductLogin(BaseModel):
 
 @router.get("/login-products")
 def login_products(db: Session = Depends(get_db)):
-    return {"products": portal_directory.public_products(db)}
+    return {"products": portal_directory.public_products(db), "demo_enabled": portal_directory.demo_enabled()}
 
 
 @router.post("/login")
@@ -77,6 +77,25 @@ async def product_login(request: Request, db: Session = Depends(get_db)):
     except (ValueError, ValidationError):
         raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์และกรอกชื่อผู้ใช้กับรหัสผ่านให้ถูกต้อง") from None
     return await run_in_threadpool(portal_access.password_login, db, body.product, body.username, body.password.get_secret_value())
+
+
+class DemoLogin(BaseModel):
+    product: str = Field(min_length=1, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
+    email: EmailStr
+
+
+@router.post("/demo-login")
+async def demo_login(request: Request, db: Session = Depends(get_db)):
+    if not portal_directory.demo_enabled():
+        raise HTTPException(404, "ไม่พบช่องทางนี้")
+    try:
+        raw = await request.body()
+        if len(raw) > 2048:
+            raise HTTPException(413, "ข้อมูลยาวเกินไป")
+        body = DemoLogin.model_validate(json.loads(raw))
+    except (ValueError, ValidationError):
+        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์และกรอกอีเมลให้ถูกต้อง") from None
+    return await run_in_threadpool(portal_access.demo_login, db, body.product, str(body.email))
 
 
 @router.post("/magic-link")
@@ -104,6 +123,7 @@ def me(contact: Contact = Depends(current_contact), db: Session = Depends(get_db
         products[instance.product_id] = row[2]
     product_name = next(iter(products.values())) if len(products) == 1 else None
     return {"name": contact.name, "organization": organization.name, "scope": contact.portal_scope,
+            "demo": bool(getattr(contact, "_portal_demo", False)),
             "product": product_name,
             "products": [{"id": key, "name": value} for key, value in products.items()],
             "systems": [{"id": row[0], "name": row[1], "product": row[2]} for row in systems]}
