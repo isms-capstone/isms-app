@@ -15,9 +15,9 @@ from app.db.models.work_category import TicketWorklog
 
 
 def queue_reply(db, ticket, worklog):
-    # Cases opened by customers (product button or self-service portal) use the
-    # portal channel; a public reply delivered there also notifies by e-mail (POR-06).
-    if ticket.channel != "portal" or worklog.channel != "portal" or worklog.is_internal:
+    # POR-06: whenever the team answers through the portal, the reporter also
+    # gets an e-mail notice — whatever channel the case originally came from.
+    if worklog.channel != "portal" or worklog.is_internal or not ticket.contact_id:
         return
     addresses = db.scalars(select(ChannelIdentity.value).where(
         ChannelIdentity.contact_id == ticket.contact_id,

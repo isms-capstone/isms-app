@@ -48,7 +48,7 @@ export function CompanyMark() {
     </span>
   );
 }
-const ROLE_NAMES: Record<string, string> = {
+export const ROLE_NAMES: Record<string, string> = {
   Admin: "ผู้ดูแลระบบ",
   Agent: "เจ้าหน้าที่ Tier 2",
   Specialist: "ผู้เชี่ยวชาญ Tier 1",
@@ -142,6 +142,9 @@ export function Sidebar({
               { label: "เวลาที่ใช้สร้างเคส", path: "/reports/capture-time", icon: Clock3 },
               ...(session.role === "Admin"
                 ? [{ label: "แท็กยอดนิยม", path: "/reports/popular-tags", icon: ChartNoAxesColumn }]
+                : []),
+              ...(session.role === "Team Lead"
+                ? [{ label: "ประวัติการแก้ไขข้อมูล", path: "/administration/audit-log", icon: History }]
                 : []),
             ],
           },

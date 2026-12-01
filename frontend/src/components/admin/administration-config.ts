@@ -42,17 +42,17 @@ const conditions = {
 
 export const administrationGroups = [
   {
-    title: "Users & Teams",
+    title: "ผู้ใช้และทีม",
     description: "จัดการบัญชีผู้ใช้ ทีม และบทบาท",
     sections: ["users", "teams", "roles"],
   },
   {
-    title: "SLA & Business Hours",
+    title: "SLA และเวลาทำการ",
     description: "กำหนดเวลาให้บริการ เป้าหมายตามความรุนแรง และวันหยุด",
     sections: ["sla-policies", "business-calendars"],
   },
   {
-    title: "Automation Rules",
+    title: "กฎอัตโนมัติ",
     description: "กำหนดเงื่อนไขมอบหมายเคสให้ทีมโดยอัตโนมัติ",
     sections: ["automation"],
   },
@@ -188,7 +188,7 @@ export const administrationCollections: Record<string, Collection> = {
     },
   },
   automation: {
-    title: "กฎอัตโนมัติ",
+    title: "กฎมอบหมายทีม",
     path: "/admin/automation-rules",
     fields: [
       name,

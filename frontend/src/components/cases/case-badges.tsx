@@ -150,7 +150,9 @@ export function SlaIndicator({ row }: { row: CaseRow }) {
       </span>
       <small>
         {state === "breached"
-          ? "เกิน SLA"
+          ? due
+            ? `ครบกำหนด ${due} น.`
+            : "เกินเป้าหมาย"
           : state === "risk"
             ? "ใกล้ครบกำหนด"
             : "ทันเวลา"}

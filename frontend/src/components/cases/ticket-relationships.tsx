@@ -113,7 +113,7 @@ export function TicketRelationships({
           })}
         </ul>
       ) : (
-        rows && <p className="mb-4">ยังไม่มีเคสที่เชื่อมโยง</p>
+        rows && <p className="mb-4 field-hint">ยังไม่มีเคสที่เชื่อมโยง</p>
       )}
       {editable && (
         <form

@@ -3,6 +3,9 @@ export type Session = {
   username: string;
   role: string;
   can_create_cases: boolean;
+  /** SRS 3.2: Developer works cases but does not open new ones. */
+  can_open_cases?: boolean;
+  can_view_audit?: boolean;
   can_edit_customers: boolean;
   can_edit_products: boolean;
 };
@@ -34,6 +37,8 @@ export type SelectionContext = {
 };
 export type Ticket = {
   id: number;
+  /** Display names filled by GET /tickets/{id}. */
+  labels?: Partial<Record<"product_instance" | "module" | "category" | "symptom" | "team" | "assignee" | "owner", string | null>> | null;
   ticket_no: string | null;
   subject: string | null;
   description: string | null;

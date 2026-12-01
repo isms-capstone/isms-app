@@ -41,7 +41,7 @@ export function CustomerScreen() {
     row.name.toLowerCase().includes(query.toLowerCase()),
   );
   return (
-    <AppShell title="Customers">
+    <AppShell title="ทะเบียนลูกค้า">
       <div className="page-heading">
         <div>
           <h1>ลูกค้า</h1>

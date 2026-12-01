@@ -318,3 +318,37 @@ label > .company-select,
 .customer-search > div {
   width: 100%;
 }
+
+/* QA: native <select> elements (worklog channel, relationships, routing,
+   search, routing admin) look like the design-system dropdowns. The hidden
+   select inside .company-select keeps its own rules above. */
+main select:not(.company-select select) {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 36px 8px 12px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-8);
+  background-color: var(--fill-container-base);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+main select:not(.company-select select):hover {
+  border-color: var(--border-strong, var(--label-secondary));
+}
+main select:not(.company-select select):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+main select:not(.company-select select):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

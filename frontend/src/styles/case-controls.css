@@ -112,3 +112,16 @@ body .button {
 .ticket-relationships {
   margin-block-end: 1rem;
 }
+
+/* QA: the text input sits inside the design-system box that already draws the
+   focus ring; drop the inner outline and padding so it matches other fields. */
+.customer-search-control .gd-TextInput__content {
+  padding-block: 0;
+}
+.customer-search-control input:focus,
+.customer-search-control input:focus-visible {
+  outline: none;
+}
+.combobox-wrap[hidden] {
+  display: none;
+}

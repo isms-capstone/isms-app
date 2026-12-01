@@ -24,7 +24,9 @@ export default function Login() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail);
-      router.replace("/my-work");
+      // Return to the page that asked for sign-in (e.g. a case link), same origin only.
+      const next = new URLSearchParams(window.location.search).get("next") || "";
+      router.replace(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/my-work");
     } catch (e) {
       setError(e instanceof Error ? e.message : "เข้าสู่ระบบไม่สำเร็จ");
     } finally {

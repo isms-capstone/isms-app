@@ -127,7 +127,7 @@ def run_routing_checks(db, now=None):
                     recipients,
                     "new_stalled",
                     f"new:{ticket.id}:{queue_started_at.isoformat()}",
-                    f"{ticket.ticket_no}: NEW ค้างเกิน 15 นาที กรุณาตรวจสอบผู้รับผิดชอบ",
+                    f"{ticket.ticket_no}: เคสใหม่ค้างเกิน 15 นาที กรุณาหาผู้รับผิดชอบ",
                     now,
                 )
             if (

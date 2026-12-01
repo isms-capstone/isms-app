@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { Camera, CheckCircle2, Paperclip } from "lucide-react";
 import { PortalShell, portalApi, usePortalMe } from "@/components/portal/portal-shell";
 import { SelectControl, TextArea } from "@/components/ui/company-fields";
@@ -17,7 +17,7 @@ export default function PortalNewCase() {
     [busy, setBusy] = useState(false);
   const selected = system || (me?.systems.length === 1 ? String(me.systems[0].id) : "");
 
-  function choose(file: File | null) {
+    function choose(file: File | null) {
     if (file && (!IMAGE_TYPES.includes(file.type) || file.size > 10 * 1024 * 1024)) {
       setError("เลือกภาพ PNG, JPEG หรือ WebP ขนาดไม่เกิน 10 MB");
       return;
@@ -25,6 +25,19 @@ export default function PortalNewCase() {
     setError("");
     setImage(file);
   }
+  const choosePasted = useEffectEvent((file: File) => choose(file));
+  // Paste a screenshot from anywhere on the page, not only inside the form.
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      if (event.defaultPrevented) return;
+      const pasted = [...(event.clipboardData?.files ?? [])].find((file) => file.type.startsWith("image/"));
+      if (!pasted) return;
+      event.preventDefault();
+      choosePasted(pasted);
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,9 +127,11 @@ export default function PortalNewCase() {
                 <Camera size={17} aria-hidden /> ภาพหน้าจอ (ไม่บังคับ)
               </span>
               <span className="text-muted text-sm">เลือกไฟล์ หรือวางภาพ (Ctrl/⌘+V) · PNG, JPEG, WebP ไม่เกิน 10 MB</span>
+              <span className="button button-secondary self-start">เลือกภาพ</span>
               <input
                 name="screenshot-input"
                 aria-label="แนบภาพหน้าจอ"
+                className="sr-only"
                 type="file"
                 accept={IMAGE_TYPES.join(",")}
                 onChange={(event) => choose(event.target.files?.[0] ?? null)}

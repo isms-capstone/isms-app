@@ -112,7 +112,7 @@ export function Notifications() {
                     className={r.read_at ? "" : "is-unread"}
                     onClick={() => read(r)}
                   >
-                    <span>{r.message}</span>
+                    <span>{thaiMessage(r.message)}</span>
                     <time>{routingDate(r.created_at)}</time>
                   </button>
                 </li>
@@ -123,4 +123,16 @@ export function Notifications() {
       )}
     </div>
   );
+}
+
+const CLOCKS: Record<string, string> = { "first response": "ตอบสนองครั้งแรก", resolution: "แก้ไขให้เสร็จ" };
+
+/** Notifications saved before the Thai wording keep their English text; show them in Thai. */
+function thaiMessage(message: string) {
+  return message
+    .replace(/SLA (first response|resolution) 100%/, (_, clock) => `เกิน SLA ${CLOCKS[clock]} แล้ว`)
+    .replace(/SLA (first response|resolution) (\d+)%/, (_, clock, pct) => `SLA ${CLOCKS[clock]} ใช้ไปแล้ว ${pct}%`)
+    .replace(/exam window priority raised from (S\d) to (S\d)/, "อยู่ในช่วงสอบจริง ยกระดับความรุนแรงจาก $1 เป็น $2")
+    .replace(/Follow up with customer \((.*)\)/, (_, why) => `ติดตามลูกค้า — รอ ${why === "awaiting reply" ? "คำตอบจากลูกค้า" : why}`)
+    .replace("NEW ค้างเกิน 15 นาที กรุณาตรวจสอบผู้รับผิดชอบ", "เคสใหม่ค้างเกิน 15 นาที กรุณาหาผู้รับผิดชอบ");
 }

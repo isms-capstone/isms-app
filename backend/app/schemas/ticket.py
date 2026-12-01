@@ -148,6 +148,8 @@ class SlaMeasurement(BaseModel):
 
 class TicketOut(BaseModel):
     team_id: int | None = None
+    # Display names for the case page; only filled by GET /tickets/{id}.
+    labels: dict[str, str | None] | None = None
     sla: SlaMeasurement | None = None
     sla_breached: bool = False
     sla_breach_reason: str | None = None

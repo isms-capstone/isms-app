@@ -43,23 +43,36 @@ function dateRange(filters: Filters, now: Date) {
   return {};
 }
 
-export function QueueScreen({
-  view = "work",
-  initialQuery = "",
-  product,
-}: {
+// SRS 12.3: "งานของฉัน" opens on the cases this person is working on.
+const WORKER_ROLES = new Set(["Agent", "Specialist", "Developer"]);
+
+type QueueProps = {
   view?: "work" | "all" | "unassigned";
   initialQuery?: string;
   /** Product code from the URL, e.g. "examplus". */
   product?: string;
-}) {
+};
+
+export function QueueScreen(props: QueueProps) {
+  // The default tab depends on the role, which is known only once the session loads.
+  const { session } = useSession();
+  return <QueueBody key={session?.role ?? ""} {...props} />;
+}
+
+function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
   const { session, preview, href } = useSession();
   const [data, setData] = useState<QueueData | null>(preview ? previewData : null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
     [updated, setUpdated] = useState<Date | null>(null);
   const [query, setQuery] = useState(initialQuery),
-    [scope, setScope] = useState<Scope>(view === "unassigned" ? "unassigned" : "open"),
+    [scope, setScope] = useState<Scope>(
+      view === "unassigned"
+        ? "unassigned"
+        : view === "work" && WORKER_ROLES.has(session?.role ?? "")
+          ? "mine"
+          : "open",
+    ),
     [filters, setFilters] = useState<Filters>({ ...emptyFilters }),
     [pending, setPending] = useState<Filters>({ ...emptyFilters }),
     [drawer, setDrawer] = useState(false),
@@ -143,6 +156,22 @@ export function QueueScreen({
           )),
     );
   }, [preview, data, request]);
+
+  // Without filters an empty tab is good news, not a failed search.
+  const filtering =
+    Boolean(searchText.trim()) ||
+    Object.entries(filters).some(([key, value]) =>
+      Array.isArray(value) ? value.length > 0 : value !== emptyFilters[key as keyof Filters],
+    );
+  const emptyMessage = filtering
+    ? undefined
+    : {
+        mine: { title: "ยังไม่มีเคสที่คุณดำเนินการอยู่", description: "เคสที่คุณรับหรือถูกส่งต่อมาให้จะแสดงที่นี่" },
+        team: { title: "ทีมของคุณยังไม่มีเคสที่เปิดอยู่", description: "เคสที่กฎอัตโนมัติมอบให้ทีมของคุณจะแสดงที่นี่" },
+        unassigned: { title: "ไม่มีเคสที่รอผู้รับ", description: "ทุกเคสมีผู้ดำเนินการแล้ว" },
+        today: { title: "วันนี้ยังไม่มีเคสใหม่", description: "เคสที่สร้างวันนี้จะแสดงที่นี่" },
+        risk: { title: "ไม่มีเคสที่ใกล้หรือเกิน SLA", description: "ทุกเคสยังอยู่ในเวลาที่กำหนด" },
+      }[scope as string] ?? { title: "ยังไม่มีเคสที่เปิดอยู่", description: "เคสใหม่จะแสดงที่นี่" };
 
   const productName =
     product &&
@@ -308,7 +337,7 @@ export function QueueScreen({
                 ค้นหาขั้นสูง / ส่งออก
               </Link>
             )}
-            {session?.can_create_cases && (
+            {(session?.can_open_cases ?? session?.can_create_cases) && (
               <Link href={href("/cases/new")} className="button button-primary">
                 <Plus size={16} />
                 สร้างเคส
@@ -431,6 +460,7 @@ export function QueueScreen({
               selected={selected}
               onSelected={setSelected}
               selectable={false}
+              empty={emptyMessage}
             />
           )}
         </section>
