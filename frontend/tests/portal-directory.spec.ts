@@ -1,135 +1,28 @@
 import { expect, test } from "@playwright/test";
 
-test("Shared login requests a link using only email", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  let submitted: unknown;
-  await page.route("**/api/portal/auth/link", (route) => {
-    submitted = route.request().postDataJSON();
-    return route.fulfill({
-      status: 202,
-      json: {
-        message: "หากอีเมลนี้อยู่ในระบบ เราได้ส่งลิงก์เข้าสู่ระบบไปแล้ว",
-      },
-    });
-  });
-  await page.goto("/portal/login?product=old-product-link");
-  await expect(
-    page.getByRole("heading", { name: "เข้าสู่ศูนย์ช่วยเหลือลูกค้า" }),
-  ).toBeVisible();
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  await expect(page.locator("select")).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "อีเมล", exact: true })
-    .fill("customer@example.org");
-  await page.getByRole("button", { name: "ส่งลิงก์เข้าสู่ระบบ" }).click();
-  await expect(page.getByRole("status")).toContainText("ส่งลิงก์");
-  expect(submitted).toEqual({ email: "customer@example.org" });
-  await page.screenshot({
-    path: "test-results/portal-shared-login-mobile.png",
-    fullPage: true,
-  });
-});
-
-test("Login explains source outage without displaying membership", async ({
-  page,
-}) => {
-  await page.route("**/api/portal/auth/link", (route) =>
+async function products(page: import("@playwright/test").Page) {
+  await page.route("**/api/portal/auth/products", (route) =>
     route.fulfill({
-      status: 503,
-      json: { detail: "ระบบไม่พร้อมชั่วคราว กรุณาลองใหม่ภายหลัง" },
+      json: {
+        products: [
+          { key: "geta", name: "GETA", ready: true },
+          { key: "logbook", name: "Logbook", ready: false },
+        ],
+      },
     }),
-  );
-  await page.goto("/portal/login");
-  await page
-    .getByRole("textbox", { name: "อีเมล", exact: true })
-    .fill("customer@example.org");
-  await page.getByRole("button", { name: "ส่งลิงก์เข้าสู่ระบบ" }).click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "กรุณาลองใหม่ภายหลัง" }),
-  ).toBeVisible();
-});
-
-for (const single of [true, false]) {
-  test(
-    single
-      ? "One Product is selected automatically after login"
-      : "Multiple Product accounts see the combined case list without a picker",
-    async ({ page }) => {
-      await page.route("**/api/portal/self/me", (route) =>
-        route.fulfill({
-          json: {
-            name: "Customer",
-            organization: "School",
-            scope: "own",
-            product: single ? "GETA" : null,
-            products: single
-              ? [{ id: 1, name: "GETA" }]
-              : [
-                  { id: 1, name: "GETA" },
-                  { id: 2, name: "Logbook" },
-                ],
-            systems: [],
-          },
-        }),
-      );
-      await page.route("**/api/portal/self/announcements", (route) =>
-        route.fulfill({ json: [] }),
-      );
-      const requests: string[] = [];
-      await page.route("**/api/portal/self/me/cases?*", (route) => {
-        requests.push(route.request().url());
-        return route.fulfill({ json: [] });
-      });
-      await page.goto("/portal");
-      if (single) {
-        await expect(page.getByText("ศูนย์ช่วยเหลือ GETA")).toBeVisible();
-        await expect
-          .poll(() => requests.some((url) => url.includes("product_id=1")))
-          .toBe(true);
-      } else {
-        await expect(
-          page.getByRole("group", { name: "ผลิตภัณฑ์" }),
-        ).toHaveCount(0);
-        await expect.poll(() => requests.length).toBeGreaterThan(0);
-        expect(requests[requests.length - 1]).not.toContain("product_id=");
-      }
-      await page.getByText("แก้ไขแล้ว", { exact: true }).click();
-      await expect
-        .poll(() => requests.some((url) => url.includes("status=resolved")))
-        .toBe(true);
-    },
   );
 }
 
-test("Public status page has a direct return to shared login", async ({
-  page,
-}) => {
-  await page.route("**/api/portal/self/me", (route) =>
-    route.fulfill({ status: 401, json: { detail: "Sign in" } }),
-  );
-  await page.route("**/api/portal/self/announcements", (route) =>
-    route.fulfill({ json: [] }),
-  );
-  await page.goto("/portal/login");
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "สถานะระบบ" })
-    .click();
-  await expect(page).toHaveURL(/\/portal\/status$/);
-  await page.getByRole("link", { name: "กลับหน้าเข้าสู่ระบบ" }).click();
-  await expect(
-    page.getByRole("heading", { name: "เข้าสู่ศูนย์ช่วยเหลือลูกค้า" }),
-  ).toBeVisible();
-});
-
-test("Signed-in status page retains case navigation", async ({ page }) => {
+test("Product password login replaces email links", async ({ page }) => {
+  await products(page);
   await page.route("**/api/portal/self/me", (route) =>
     route.fulfill({
       json: {
         name: "Customer",
         organization: "School",
+        product: "GETA",
+        products: [{ id: 1, name: "GETA" }],
         scope: "own",
-        products: [],
         systems: [],
       },
     }),
@@ -140,7 +33,108 @@ test("Signed-in status page retains case navigation", async ({ page }) => {
   await page.route("**/api/portal/self/me/cases?*", (route) =>
     route.fulfill({ json: [] }),
   );
+  let submitted: unknown;
+  await page.route("**/api/portal/auth/login", (route) => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/portal/login?product=geta");
+  await expect(
+    page.getByRole("heading", { name: "ศูนย์ช่วยเหลือ GETA" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ส่งลิงก์เข้าสู่ระบบ" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("textbox", { name: "ชื่อผู้ใช้", exact: true })
+    .fill("same-user");
+  await page.locator('input[type="password"]').fill("test-only-password");
+  await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
+  await expect(page).toHaveURL(/\/portal$/);
+  expect(submitted).toEqual({
+    product: "geta",
+    username: "same-user",
+    password: "test-only-password",
+  });
+});
+
+test("Wrong password shows error and clears password field", async ({
+  page,
+}) => {
+  await products(page);
+  await page.route("**/api/portal/auth/login", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { detail: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" },
+    }),
+  );
+  await page.goto("/portal/login?product=geta");
+  await page
+    .getByRole("textbox", { name: "ชื่อผู้ใช้", exact: true })
+    .fill("same-user");
+  await page.locator('input[type="password"]').fill("wrong-password");
+  await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "รหัสผ่านไม่ถูกต้อง" }),
+  ).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveValue("");
+  await expect(page).toHaveURL(/product=geta/);
+});
+
+test("Unconnected Product remains visible but cannot log in", async ({
+  page,
+}) => {
+  await products(page);
+  await page.goto("/portal/login?product=logbook");
+  await expect(
+    page.getByRole("heading", { name: "ศูนย์ช่วยเหลือ Logbook" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(
+    "กำลังเตรียมเปิดให้บริการ",
+  );
+  await expect(
+    page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }),
+  ).toBeDisabled();
+});
+
+test("Changing selected Product clears credentials", async ({ page }) => {
+  await products(page);
+  await page.goto("/portal/login?product=geta");
+  await page
+    .getByRole("textbox", { name: "ชื่อผู้ใช้", exact: true })
+    .fill("same-user");
+  await page.locator('input[type="password"]').fill("test-only-password");
+  await page
+    .locator('select[aria-label="ผลิตภัณฑ์"]')
+    .selectOption("logbook", { force: true });
+  await expect(page.locator('input[type="password"]')).toHaveValue("");
+  await expect(
+    page.getByRole("textbox", { name: "ชื่อผู้ใช้", exact: true }),
+  ).toHaveValue("");
+});
+
+test("Old email link cannot show a redemption form", async ({ page }) => {
+  await products(page);
+  await page.goto("/portal/login?token=old-magic-link");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "ลิงก์อีเมลเดิมไม่ใช้แล้ว" }),
+  ).toBeVisible();
+  await expect(page.locator('form[action="/portal/login/verify"]')).toHaveCount(
+    0,
+  );
+});
+
+test("Public status page returns directly to login", async ({ page }) => {
+  await products(page);
+  await page.route("**/api/portal/self/me", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Sign in" } }),
+  );
+  await page.route("**/api/portal/self/announcements", (route) =>
+    route.fulfill({ json: [] }),
+  );
   await page.goto("/portal/status");
-  await page.getByRole("link", { name: "กลับไปเคสของฉัน" }).click();
-  await expect(page.getByRole("heading", { name: "เคสของฉัน" })).toBeVisible();
+  await page.getByRole("link", { name: "กลับหน้าเข้าสู่ระบบ" }).click();
+  await expect(
+    page.getByRole("heading", { name: "เข้าสู่ศูนย์ช่วยเหลือลูกค้า" }),
+  ).toBeVisible();
 });

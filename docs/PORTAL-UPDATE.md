@@ -1,117 +1,131 @@
-# Portal รวม: อีเมล → Magic Link → Product ตามสิทธิ์
+# Portal: Product username/password login
 
-Branch: `feature/portal_update` (แก้ใน repo เดิม `C:/Users/MuNe/ISMS/isms-app`).
+## Final flow (1 December 2026)
 
-## Flow ปัจจุบัน
+เลือก Product → กรอก username/password ของ Product นั้น → ISMS เรียก API ต้นทาง
+เพื่อตรวจรหัสผ่าน → ตรวจองค์กร/สิทธิ์ → ตั้ง session ของ Portal → เข้าดูเคส
 
-1. เปิด `/portal/login` กรอกอีเมล ไม่ต้องเลือก Product หรือกรอกรหัสผ่าน
-2. หากเชื่อม API แล้ว ISMS ค้นอีเมลกับ Product ต้นทางด้วย App ID/Secret ฝั่งเซิร์ฟเวอร์
-3. ส่ง Magic Link ไปยังอีเมลที่ต้นทางยืนยันว่าตรงกับอีเมลที่ขอเข้า
-4. กดลิงก์และยืนยัน เข้า Portal รวม `/portal`
-5. Product เดียว: เลือกอัตโนมัติ หลาย Product: แสดงเคสรวมตามสิทธิ์ (พักปุ่มเลือก Product ตามคำขอล่าสุด)
-6. ฟอร์มแจ้งปัญหาเลือกได้เฉพาะระบบที่มีสิทธิ์ ดูเคสตามสิทธิ์ own/organization เดิม
+- ไม่ใช้ Magic Link, ไม่ขอลิงก์อีเมล และไม่เก็บรหัสผ่าน Product ใน ISMS
+- App ID/Secret ยืนยันตัว ISMS กับ API ไม่ใช่หลักฐานยืนยันลูกค้า
+- Product API ต้องตรวจรหัสผ่านจริง การค้นเจอ username อย่างเดียวไม่พอ
+- ชื่อผู้ใช้ซ้ำกันได้ข้าม Product จึงเลือก Product ก่อน Login หรือใช้ `?product=geta`
+- หลังเข้า ไม่แสดงปุ่มเลือก Product เคสและฟอร์มถูกจำกัดด้วย Product ของ session
+- เปลี่ยนรหัสที่ Product แล้วใช้รหัสใหม่ตอน Login ครั้งถัดไป ไม่ต้อง sync รหัสมา ISMS
+- การเปลี่ยนรหัสไม่ได้แปลว่า session ทุกเว็บถูกยกเลิกทันที หากต้องการต้องมี API/version
+  สำหรับเพิกถอน session จากทีม Product เพิ่มเติม
 
-อีเมลเดียวในหลายองค์กรจะได้รับลิงก์แยกตามองค์กร (และผู้ติดต่อหาก mapping เดิมแยกกัน)
-ไม่รวมองค์กรหรือบัญชีเข้าด้วยกันอัตโนมัติ ชื่อ Product จะไม่ถูกเปิดเผยก่อนยืนยันอีเมล
-ลิงก์ Product เก่าไม่ใช้เป็นหลักฐานสิทธิ์ หน้า Login เป็นหน้ารวมเดียวกัน
+## Current integration status
 
-## สถานะการเชื่อมต่อ
+ยังไม่ได้รับ API specification/URL/App ID/Secret จริงจาก GETA / Logbook / EXAMPLUS
+โค้ดเป็นตัวเชื่อมกลางตามสัญญาที่เสนอด้านล่าง และทดสอบด้วย HTTP mocks เท่านั้น
+หน้าเว็บแสดง Product จากทะเบียน ISMS แต่ Product ที่ไม่มี auth endpoint จะขึ้นว่า
+กำลังเตรียมเปิดให้บริการและกด Login ไม่ได้ ไม่มี demo-password หรือ local-email bypass
+ต้องไม่อ้างว่าบัญชีบริษัท Login จริงได้ก่อนเชื่อมและทดสอบกับทีมต้นทาง
 
-ยังไม่มี API จริงหรือ App ID/Secret จากทีม Product ทดสอบตัวเชื่อมด้วย HTTP mocks
-เท่านั้น เมื่อไม่ตั้งค่า `PORTAL_DIRECTORIES` จะใช้ผู้ติดต่อ อีเมล และระบบที่องค์กร
-ลงทะเบียนไว้ใน ISMS เดิมแทน จึงลอง Flow รวมในเครื่องได้ก่อน
-การเปลี่ยนรหัสผ่านของ Product ไม่กระทบ เพราะ ISMS ไม่รับหรือเก็บรหัสผ่าน Product
+## Proposed server-side configuration
 
-## Proposed API contract (must agree with Product teams)
-
-Set server-only `PORTAL_DIRECTORIES` JSON. The following is an ISMS proposal,
-not a claim that GETA/GetX/Logbook already implement this API:
+`PORTAL_DIRECTORIES` JSON (do not commit real secrets):
 
 ```json
 {
   "geta": {
     "name": "GETA",
     "product_id": 2,
+    "auth_url": "https://directory.example.org/isms/authenticate",
     "lookup_url": "https://directory.example.org/isms/lookup",
-    "app_id": "replace-with-issued-id",
+    "app_id": "replace-with-issued-app-id",
     "app_secret": "replace-with-issued-secret",
     "organization_map": {"source-school-42": 7}
   }
 }
 ```
 
-Replace example IDs with existing local Product/organization IDs. API uses POST
-with `X-App-ID`, `X-App-Secret` and `{"login":"customer@example.org"}`. It must
-support **email lookup**, return one unambiguous membership, and use 404 for absent
-accounts. Multiple projects per Product require an explicit future contract,
-not silently picking an organization. Expected 200 JSON:
+Local Product and organization IDs must exist and the customer system must be
+active. Each key is an independent Product integration. Adapt the adapter when
+teams provide their real contract; these URLs/header names are examples, not
+known existing company endpoints.
+
+1. Authentication: POST `auth_url` with `X-App-ID`, `X-App-Secret` and JSON
+   `{"username":"entered-username","password":"entered-password"}`.
+2. Account recheck: POST `lookup_url` with the same app headers and
+   `{"login":"entered-username"}`. This cannot create a session by itself;
+   it only revalidates an already authenticated session.
+3. Successful response from either endpoint:
 
 ```json
-{"subject":"stable-user-id","organization_id":"source-school-42","name":"Customer","email":"customer@example.org","active":true}
+{"subject":"stable-user-id","organization_id":"source-school-42","name":"Customer","email":"registered@example.org","active":true}
 ```
 
-`active` must mean entitlement to this Product. Stable IDs must not be reassigned.
-The registered returned email must equal the requested email; browser-supplied
-organization IDs, passwords, source URLs and cookie sharing are never trusted.
-Configured endpoints use HTTPS only, never follow redirects with credentials,
-and have a five-second timeout. Up to eight configured source lookups run in
-parallel; database work stays on one thread. A source outage fails closed with
-503 and queues no partial login, rather than falling back to local registry data.
-No App Secret, customer list or directory token is returned to unauthenticated
-callers. There is no directory cache in this version.
+`active` must confirm entitlement to this Product, not just a global account.
+IDs must be stable and not reassigned. Multi-project memberships in one Product
+need an explicit contract; the adapter must not silently choose an organization.
+Auth 401/403/404 produce one generic login failure. Timeout, redirects, bad payload,
+invalid settings or server failures produce retryable 503 and no session.
+HTTPS is mandatory, timeout five seconds, and app credentials never follow redirects.
+Passwords are forwarded only for authentication, never put into URLs, logs,
+JWTs, database records, cookies or source lookup calls. Validation errors are
+sanitized so a malformed login request does not echo the password.
 
-## Session and permission checks
+## Session and access checks
 
-New emailed links store all verified Product/source identities for a single
-contact and organization. Only a hash of the one-time token is stored in its
-lookup column. Session cookies reference that row rather than embedding all
-memberships, keeping cookies small. Each authenticated request and redemption
-rechecks the saved source identities, registered email and Product eligibility.
-A disabled/reassigned account, changed email or revoked membership invalidates
-that session; request a new link to obtain current permissions.
-
-Case list/detail/create enforce the authorized Product set and own/organization
-visibility server-side. A UI Product filter never grants access. Legacy signed
-Product SSO entry remains supported with a Product-scoped session.
-With no configured directories the existing registered-contact login remains;
-when configured, old unscoped registry sessions/links cannot bypass source checks.
-
-Request throttling: three attempts per normalized email per minute and 120 total
-per minute, shared in the database. Successful link resend delay: 60 seconds.
-Magic Links expire in 15 minutes, work once, and are redeemed only by explicit
-POST confirmation (mail scanner GET does not consume them). Production needs
-working SMTP and the mail worker. Local registry-only mode without SMTP exposes
-its existing development link; configured source mode never exposes links.
+- Next.js requires same-origin login POSTs and stores the session in an HttpOnly,
+  SameSite=Lax cookie. Browser JSON never receives the session token.
+- Login response and server requests use no-store. Password fields clear on
+  failure and when switching Product; successful navigation destroys the form.
+- Backend JWT records Product key/source subject plus contact and organization;
+  there is no password claim. Staff and Portal tokens remain separate.
+- Each authenticated API request checks source identity, active account, current
+  registered email and active local organization/Product registration.
+- Case list/detail/create enforce Product, organization and own/organization
+  contact scope on the server. Editing a URL/system ID cannot expand access.
+- Three attempts per exact Product/username per minute and 120 total per minute
+  are tracked in the database. Add deployment/IP limits at the gateway too.
+- Existing signed Product SSO intake remains available. Old email-link sessions
+  and unscoped sessions are rejected. Magic-link routes return 410, old verify
+  pages cannot issue cookies, and old token query parameters show a retirement notice.
+- Historical magic-link tables/migrations remain for compatibility and archival
+  cleanup; no new sign-in links or sign-in emails are issued.
 
 ## Deployment
 
-Rebuild backend/frontend and the shared worker image, then apply
-`python -m alembic upgrade head` before starting the application.
-New revision `por04_email_portal` adds one nullable JSON column on
-`portal_magic_link`, following `por03_product_directory`. It does not replace
-customer data. Set the public `PORTAL_BASE_URL`, HTTPS and `POR_SMTP_*` for real mail.
-Consumed-link retention is at least the configured session duration plus one hour (minimum one day).
-Do not commit real `.env` files or App Secrets.
+Rebuild the backend/frontend and shared worker image, then run
+`python -m alembic upgrade head` before startup. This branch includes the historical
+additive revisions `por03_product_directory` and `por04_email_portal` already used
+in local development. Do not reset the database or remove those migrations.
+Backend must receive `PORTAL_DIRECTORIES`. No Product integration is enabled by
+default and no existing customer password is copied into configuration.
+Reply-notification email remains separate from login and is not removed.
 
-## วิธีทดสอบ Manual
+## Manual checks
 
-1. เพิ่มอีเมลของคุณให้ผู้ติดต่อที่ใช้งานอยู่ขององค์กรที่มีระบบลงทะเบียนแล้ว
-2. เปิด `/portal/login` กรอกอีเมลและกดส่งลิงก์ ในโหมดพัฒนาไม่มี SMTP ให้กดลิงก์ที่แสดง
-3. กดยืนยัน ดูว่าชื่อองค์กรและเคสเป็นของผู้ติดต่อนี้ ไม่เห็นเคสของคนอื่นเมื่อสิทธิ์เป็น own
-4. องค์กรมี Product เดียว: ชื่อ Product ขึ้นอัตโนมัติ ไม่ต้องเลือกก่อน Login
-5. หลาย Product: แสดงเคสรวมตามสิทธิ์ ไม่มีปุ่มเลือก Product; ตัวกรองสถานะยังทำงาน
-6. เปิดฟอร์มแจ้งปัญหา: ต้องเลือกได้เฉพาะระบบในสิทธิ์ขององค์กร/บัญชีนี้
-7. ลอง URL เคสองค์กรอื่นหรือ Product ที่ไม่ได้รับสิทธิ์: ต้องดูไม่ได้
-8. ใช้ลิงก์เดิมซ้ำหรือรอเกิน 15 นาที: ต้องถูกปฏิเสธ
-9. หน้า สถานะระบบ ต้องกดกลับหน้า Login ได้โดยไม่วน ไม่มีการบังคับ Login เพื่อดูประกาศสาธารณะ
-10. เมื่อ API จริงพร้อม: ทดสอบอีเมลเดียวหลาย Product, อีเมลไม่ตรงต้นทาง,
-    ยกเลิกสิทธิ์, เปลี่ยนอีเมล, API ล่ม และอีเมลเดียวหลายองค์กร ต้องแยกขอบเขตถูกต้อง
+1. Open `/portal/login`: Product, username and password fields; no email-link button.
+2. Before integration: choose an unconnected Product; see the pending state and
+   disabled Login. This confirms the intended flow, not successful authentication.
+3. With the Product team's test API configured: correct credentials log in directly;
+   wrong credentials stay on Login with generic error and cleared password field.
+4. Use the same username in two Products; confirm the chosen Product/organization
+   is used and the session cannot see another Product's case or create its case.
+5. Change Product password; old password fails and new password succeeds. Do not
+   claim this alone revokes already open sessions.
+6. Disable account/change registered email/remove system access; next account
+   recheck must reject the session. Source outage must fail closed without fallback.
+7. Open a historical Magic Link: no redemption form and no session created.
+8. Open public status and return to Login; no redirect loop. After sign-in,
+   case detail/history and new-case form should retain normal authorized behavior.
 
-## Checks and limits
+## Customer UI work retained in this PR
 
-Backend tests exercise source HTTP mocks and SQLite fixtures; these are not live
-Product integration or proof of actual SMTP delivery. Migration tests cover
-upgrade/downgrade while retaining existing links. Frontend tests cover shared
-email login, one/multiple Products after login, filters and public navigation.
-Previous dependency installation reported existing frontend audit findings
-(9 moderate / 1 critical); this branch does not update those dependencies.
+Customer details have paired equal-height cards, consistent gaps, a separated
+back button/title, and responsive tables. Master-data name/description inputs
+start at equal height. Text links use normal text with hover/keyboard emphasis
+and retain navigation/download behavior. No Product filter buttons after login.
+
+## Verification limits
+
+Automated backend and browser tests use mock source APIs/isolated data. No actual
+company credentials or live Product APIs have been verified. Real integration
+and its credential-handling contract must be agreed with Product teams first.
+The previous frontend lockfile installation reported existing dependency audit
+findings (9 moderate / 1 critical); dependency updates are outside this change.
+
+Latest local validation: backend 185 passed / 4 skipped; Portal browser tests 6 passed; changed-file ESLint and Docker production build (including TypeScript) passed.

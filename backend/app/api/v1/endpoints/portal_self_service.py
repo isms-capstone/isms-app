@@ -4,17 +4,16 @@ Customer routes read the session from the X-Portal-Session header, which the
 Next.js server copies from an HttpOnly cookie; browsers never see the token.
 Staff routes (announcements, contact visibility) use the normal staff login.
 """
-import os
+import json
 from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import RoleChecker
-from app.core.config import settings
 from app.core.labels import status_label
 from app.db.models.customer import Contact, Organization
 from app.db.models.master_data import Product
@@ -24,6 +23,8 @@ from app.db.models.ticket import OPEN_STATUSES, Ticket
 from app.db.models.ticket_history import TicketStatusHistory
 from app.db.models.work_category import TicketWorklog
 from app.db.session import get_db
+from starlette.concurrency import run_in_threadpool
+
 from app.services import portal_access, portal_directory, portal_intake
 from app.services.external_communication import external_replies
 
@@ -49,50 +50,40 @@ def product_names(db, instance_ids):
 
 # ---------------------------------------------------------------- sign-in
 
-class LinkRequest(BaseModel):
-    email: EmailStr
-
-
-class LinkRedeem(BaseModel):
-    token: str = Field(min_length=20, max_length=200)
-
-
-class ProductLinkRequest(BaseModel):
+class ProductLogin(BaseModel):
     product: str = Field(min_length=1, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
-    login: str = Field(min_length=1, max_length=255)
+    username: str = Field(min_length=1, max_length=255)
+    password: SecretStr = Field(min_length=1, max_length=1024)
 
-    @field_validator("login", mode="before")
+    @field_validator("username", mode="before")
     @classmethod
-    def trim_login(cls, value):
+    def trim_username(cls, value):
         return value.strip() if isinstance(value, str) else value
 
 
 @router.get("/login-products")
 def login_products(db: Session = Depends(get_db)):
-    return {"products": portal_directory.public_products(db),
-            "registry_login": not bool(portal_directory.configurations())}
+    return {"products": portal_directory.public_products(db)}
 
 
-@router.post("/product-magic-link", status_code=202)
-def product_link(body: ProductLinkRequest, db: Session = Depends(get_db)):
-    portal_access.request_product_link(db, body.product, body.login)
-    # Never return a token, customer details or recipient address to an unauthenticated caller.
-    return {"message": "หากบัญชีนี้มีสิทธิ์ใช้งาน เราจะส่งลิงก์ไปยังอีเมลที่ลงทะเบียนกับผลิตภัณฑ์ ลิงก์ใช้ได้ 15 นาที"}
+@router.post("/login")
+async def product_login(request: Request, db: Session = Depends(get_db)):
+    # Manual validation prevents FastAPI validation errors echoing a raw password.
+    try:
+        raw = await request.body()
+        if len(raw) > 8192:
+            raise HTTPException(413, "ข้อมูลเข้าสู่ระบบยาวเกินไป")
+        body = ProductLogin.model_validate(json.loads(raw))
+    except (ValueError, ValidationError):
+        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์และกรอกชื่อผู้ใช้กับรหัสผ่านให้ถูกต้อง") from None
+    return await run_in_threadpool(portal_access.password_login, db, body.product, body.username, body.password.get_secret_value())
 
 
-@router.post("/magic-link", status_code=202)
-def request_link(body: LinkRequest, db: Session = Depends(get_db)):
-    links = portal_access.request_email_links(db, str(body.email))
-    response = {"message": "หากอีเมลนี้อยู่ในระบบ เราได้ส่งลิงก์เข้าสู่ระบบไปแล้ว ลิงก์ใช้ได้ 15 นาที"}
-    # Local development without SMTP: show the link so the flow can be tried end to end.
-    if settings.is_local and not os.getenv("POR_SMTP_HOST") and not portal_directory.configurations():
-        response["dev_links"] = links
-    return response
-
-
+@router.post("/magic-link")
 @router.post("/magic-link/verify")
-def redeem_link(body: LinkRedeem, db: Session = Depends(get_db)):
-    return portal_access.session_response(portal_access.redeem_magic_link(db, body.token))
+@router.post("/product-magic-link")
+def removed_email_login():
+    raise HTTPException(410, "ช่องทางลิงก์อีเมลปิดแล้ว กรุณาเข้าสู่ระบบด้วยบัญชีผลิตภัณฑ์")
 
 
 # ---------------------------------------------------------------- customer
