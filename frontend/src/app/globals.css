@@ -3366,7 +3366,7 @@ textarea:focus {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
 }
 .customer-profile-column {
   display: grid;
@@ -3489,4 +3489,58 @@ textarea:focus {
 .master-data-editor .master-data-description:focus-within {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+/* Paired customer cards share row boundaries; navigation reveals emphasis on hover. */
+.customer-profile-wide {
+  grid-column: 1 / -1;
+}
+.customer-detail-heading > div {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.customer-back-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: white;
+  text-decoration: none;
+  font-size: 13px;
+}
+.customer-back-link:hover {
+  color: var(--brand);
+  background: #eef3ff;
+}
+.customer-name-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 150ms;
+}
+.customer-name-link svg {
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.customer-directory tbody tr:hover,
+.customer-directory tbody tr:focus-within {
+  background: #f4f7ff;
+}
+.customer-name-link:hover,
+.customer-name-link:focus-visible {
+  color: var(--brand);
+  text-decoration: none;
+}
+.customer-name-link:hover svg,
+.customer-name-link:focus-visible svg {
+  opacity: 1;
 }

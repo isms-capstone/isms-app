@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -63,10 +64,10 @@ export function CustomerHistory({ id }: { id: number }) {
 
   return (
     <AppShell title="ประวัติเคสลูกค้า">
-      <div className="page-heading">
+      <div className="page-heading customer-detail-heading">
         <div>
-          <Link className="text-link" href="/customers">
-            กลับไปที่ลูกค้า
+          <Link className="customer-back-link" href="/customers">
+            <ArrowLeft size={16} aria-hidden /> กลับไปที่ลูกค้า
           </Link>
           <h1>{customer?.name ?? "ประวัติเคสลูกค้า"}</h1>
         </div>

@@ -179,69 +179,59 @@ export function CustomerProfile({
       )}
 
       <div className="customer-profile-grid">
-        <div className="customer-profile-column">
-          <ContractEditor
-            contract={contract}
-            canEdit={canEdit}
-            onSave={(body) =>
-              save("/contract", "PATCH", body, "บันทึกสัญญาแล้ว")
-            }
+        <ContractEditor
+          contract={contract}
+          canEdit={canEdit}
+          onSave={(body) => save("/contract", "PATCH", body, "บันทึกสัญญาแล้ว")}
+        />
+        <ExamWindows
+          rows={windows}
+          canEdit={canEdit}
+          onAdd={(body) =>
+            save("/exam-windows", "POST", body, "เพิ่มช่วงสอบแล้ว")
+          }
+          onToggle={(row) =>
+            save(
+              `/exam-windows/${row.id}`,
+              "PUT",
+              {
+                name: row.name,
+                starts_at: row.starts_at,
+                ends_at: row.ends_at,
+                is_active: !row.is_active,
+              },
+              row.is_active ? "ปิดใช้ช่วงสอบแล้ว" : "เปิดใช้ช่วงสอบแล้ว",
+            )
+          }
+        />
+        <NamedList
+          title="รายวิชา / การสอบ"
+          rows={courses}
+          canEdit={canEdit}
+          withKind
+          onAdd={(name, kind) =>
+            save("/courses", "POST", { name, kind }, "เพิ่มรายวิชา/การสอบแล้ว")
+          }
+        />
+        {canEdit && (
+          <AddContact
+            organizationId={organizationId}
+            onAdded={() => {
+              setMessage("เพิ่มผู้ติดต่อแล้ว");
+              onContactsChanged();
+            }}
+            onError={setError}
           />
-          <NamedList
-            title="หน่วยงาน"
-            rows={departments}
-            canEdit={canEdit}
-            onAdd={(name) =>
-              save("/departments", "POST", { name }, "เพิ่มหน่วยงานแล้ว")
-            }
-          />
-          <NamedList
-            title="รายวิชา / การสอบ"
-            rows={courses}
-            canEdit={canEdit}
-            withKind
-            onAdd={(name, kind) =>
-              save(
-                "/courses",
-                "POST",
-                { name, kind },
-                "เพิ่มรายวิชา/การสอบแล้ว",
-              )
-            }
-          />
-        </div>
-        <div className="customer-profile-column">
-          <ExamWindows
-            rows={windows}
-            canEdit={canEdit}
-            onAdd={(body) =>
-              save("/exam-windows", "POST", body, "เพิ่มช่วงสอบแล้ว")
-            }
-            onToggle={(row) =>
-              save(
-                `/exam-windows/${row.id}`,
-                "PUT",
-                {
-                  name: row.name,
-                  starts_at: row.starts_at,
-                  ends_at: row.ends_at,
-                  is_active: !row.is_active,
-                },
-                row.is_active ? "ปิดใช้ช่วงสอบแล้ว" : "เปิดใช้ช่วงสอบแล้ว",
-              )
-            }
-          />
-          {canEdit && (
-            <AddContact
-              organizationId={organizationId}
-              onAdded={() => {
-                setMessage("เพิ่มผู้ติดต่อแล้ว");
-                onContactsChanged();
-              }}
-              onError={setError}
-            />
-          )}
-        </div>
+        )}
+        <NamedList
+          title="หน่วยงาน"
+          rows={departments}
+          canEdit={canEdit}
+          wide
+          onAdd={(name) =>
+            save("/departments", "POST", { name }, "เพิ่มหน่วยงานแล้ว")
+          }
+        />
       </div>
       {error && (
         <p role="alert" className="form-error">
@@ -403,18 +393,22 @@ function NamedList({
   rows,
   canEdit,
   withKind,
+  wide = false,
   onAdd,
 }: {
   title: string;
   rows: Named[];
   canEdit: boolean;
   withKind?: boolean;
+  wide?: boolean;
   onAdd: (name: string, kind?: "course" | "exam") => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"course" | "exam">("course");
   return (
-    <div className="customer-profile-box">
+    <div
+      className={`customer-profile-box${wide ? " customer-profile-wide" : ""}`}
+    >
       <h3>{title}</h3>
       {rows.length === 0 ? (
         <p className="field-hint">ยังไม่มีรายการ</p>
