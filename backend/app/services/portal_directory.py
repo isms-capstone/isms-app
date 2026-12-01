@@ -58,8 +58,14 @@ def configurations():
 
 
 def public_products(db):
-    return [{"key": key, "name": config.name} for key, config in configurations().items()
-            if (product := db.get(Product, config.product_id)) and product.is_active]
+    configs = configurations()
+    by_product = {}
+    for key, config in configs.items():
+        by_product.setdefault(config.product_id, (key, config))
+    products = db.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.name)).all()
+    return [{"key": by_product[product.id][0] if product.id in by_product else f"product-{product.id}",
+             "name": by_product[product.id][1].name if product.id in by_product else product.name,
+             "ready": product.id in by_product} for product in products]
 
 
 def eligible(db, organization_id, product_id):

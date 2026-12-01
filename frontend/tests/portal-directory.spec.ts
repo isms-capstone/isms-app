@@ -110,3 +110,49 @@ test("Portal displays selected Product and sends distinct status filters", async
   await page.getByText("ปิดเคสแล้ว", { exact: true }).click();
   await expect.poll(() => filters).toContain("closed");
 });
+
+test("Unconnected Products have separate planned Portal pages without granting access", async ({
+  page,
+}) => {
+  await page.route("**/api/portal/auth/products", (route) =>
+    route.fulfill({
+      json: {
+        products: [
+          { key: "product-1", name: "GETA", ready: false },
+          { key: "product-2", name: "Logbook", ready: false },
+        ],
+        registry_login: true,
+      },
+    }),
+  );
+  let requests = 0;
+  await page.route("**/api/portal/auth/link", (route) => {
+    requests++;
+    return route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto("/portal/login");
+  await expect(
+    page.getByRole("heading", {
+      name: "เลือกผลิตภัณฑ์ที่ต้องการความช่วยเหลือ",
+    }),
+  ).toBeVisible();
+  await page.screenshot({ path: "test-results/portal-product-selection.png", fullPage: true });
+  await page.getByRole("link", { name: "เปิด Portal GETA" }).click();
+  await expect(page).toHaveURL(/product=product-1/);
+  await expect(
+    page.getByRole("heading", { name: "ศูนย์ช่วยเหลือ GETA" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(
+    "กำลังเตรียมเปิดให้บริการ",
+  );
+  await expect(
+    page.getByRole("button", { name: "ส่งลิงก์เข้าสู่ระบบ" }),
+  ).toBeDisabled();
+  await page.getByRole("link", { name: "เลือกผลิตภัณฑ์อื่น" }).click();
+  await page.getByRole("link", { name: "เปิด Portal Logbook" }).click();
+  await expect(
+    page.getByRole("heading", { name: "ศูนย์ช่วยเหลือ Logbook" }),
+  ).toBeVisible();
+  expect(requests).toBe(0);
+  await page.screenshot({ path: "test-results/portal-product-preview.png", fullPage: true });
+});

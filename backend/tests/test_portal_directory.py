@@ -52,7 +52,7 @@ def request_link(client, login="same-user"):
 def test_directory_end_to_end_no_password_or_token_disclosure(directory):
     client, factory, data, _, state = directory
     products = client.get(f"{BASE}/login-products").json()
-    assert products == {"products": [{"key": "geta", "name": "GETA"}], "registry_login": False}
+    assert products == {"products": [{"key": "geta", "name": "GETA", "ready": True}], "registry_login": False}
     result = request_link(client)
     assert result.status_code == 202
     assert set(result.json()) == {"message"}
@@ -238,3 +238,16 @@ def test_portal_status_filters_keep_resolved_and_closed_separate(directory):
                             ("closed", ["CLOSED", "DUPLICATE"]), ("all", list(numbers))):
         rows = client.get(f"{BASE}/me/cases?status={value}", headers=headers).json()
         assert {row["ticket_no"] for row in rows} == {numbers[status] for status in expected}
+
+
+def test_catalog_visible_without_directory_but_product_login_stays_disabled(capture, monkeypatch):
+    client, _, factory, data, _ = capture
+    monkeypatch.delenv("PORTAL_DIRECTORIES", raising=False)
+    with factory() as db:
+        instance = db.get(ProductInstance, data["product_instance_id"])
+        product_id = instance.product_id
+    response = client.get(f"{BASE}/login-products")
+    assert response.status_code == 200
+    product = next(row for row in response.json()["products"] if row["key"] == f"product-{product_id}")
+    assert product["ready"] is False and response.json()["registry_login"] is True
+    assert client.post(f"{BASE}/product-magic-link", json={"product": product["key"], "login": "someone"}).status_code == 422

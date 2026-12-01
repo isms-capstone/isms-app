@@ -171,3 +171,13 @@ python -m pytest tests/test_portal_directory.py tests/test_portal_self_service.p
 - Installing the existing frontend lockfile reported 10 dependency audit
   findings (9 moderate / 1 critical). This branch does not change dependencies;
   those findings need a separate dependency update/review.
+
+
+## Product selection before the directory is connected
+
+The public login page now lists all active Products from the ISMS catalogue.
+Each card opens its own bookmarkable login context. Unconnected Products display
+กำลังเตรียมเปิดให้บริการ and a disabled sign-in form; selecting a card never grants
+access or falls back to an unscoped email session. Configured Products retain the
+verified directory/Magic Link flow. Existing email login is explicitly separate
+at `/portal/login?registry=1`, labelled Portal รวมสำหรับผู้ติดต่อ.
