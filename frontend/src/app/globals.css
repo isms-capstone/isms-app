@@ -1896,7 +1896,7 @@ textarea:focus {
 .master-data-editor .detail-grid {
   margin: 12px 0;
 }
-.master-data-editor label {
+.master-data-editor .detail-grid > label {
   display: grid;
   align-content: start;
   gap: 6px;
@@ -3208,7 +3208,11 @@ textarea:focus {
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--critical) 35%, transparent);
   border-radius: var(--radius-8, 8px);
-  background: color-mix(in srgb, var(--critical) 6%, var(--background-primary, #fff));
+  background: color-mix(
+    in srgb,
+    var(--critical) 6%,
+    var(--background-primary, #fff)
+  );
 }
 .portal-notice svg {
   flex: none;
@@ -3227,7 +3231,11 @@ textarea:focus {
   gap: 8px;
   padding: 14px;
   border-radius: var(--radius-8, 8px);
-  background: color-mix(in srgb, var(--healthy) 10%, var(--background-primary, #fff));
+  background: color-mix(
+    in srgb,
+    var(--healthy) 10%,
+    var(--background-primary, #fff)
+  );
 }
 @media (max-width: 720px) {
   .portal-case-layout {
@@ -3382,4 +3390,23 @@ textarea:focus {
 /* QA: keep "Tier 2" on one line in queue tables */
 .case-table .tier-label {
   white-space: nowrap;
+}
+
+/* Keep the compact description aligned with its neighbouring name field. */
+.master-data-editor .master-data-description .gd-TextInput__contentTextarea {
+  min-height: 0;
+}
+.master-data-editor .company-input input,
+.master-data-editor .master-data-description textarea {
+  border: 0;
+  box-shadow: none;
+}
+.master-data-editor .company-input input:focus-visible,
+.master-data-editor .master-data-description textarea:focus-visible {
+  outline: none;
+}
+.master-data-editor .company-input:focus-within,
+.master-data-editor .master-data-description:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
