@@ -3332,50 +3332,130 @@ textarea:focus {
   font-size: 12px;
 }
 
-/* CUS-03/04/05 customer profile */
+/* Customer details: separate sections and independently flowing columns. */
+.customer-detail-sections {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.customer-detail-sections > .detail-card {
+  min-width: 0;
+  margin: 0;
+  padding: 24px;
+}
+.customer-profile,
+.customer-history-card,
+.customer-portal-contacts {
+  display: grid;
+  gap: 20px;
+}
 .customer-profile-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 16px;
 }
 .customer-profile-summary > div {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--soft);
 }
 .customer-profile-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-  margin-top: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
 }
-.customer-profile-box,
+.customer-profile-column {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.customer-profile-box {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  background: #fafbff;
+}
 .customer-profile-box form {
   display: grid;
-  gap: 8px;
-  align-content: start;
+  gap: 16px;
+  min-width: 0;
 }
-.customer-profile-box label {
+.customer-profile-box > label,
+.customer-profile-box form > label {
   display: grid;
-  gap: 4px;
-  font-size: 12px;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.customer-profile-box > .ui-button,
+.customer-profile-box form > .ui-button {
+  justify-self: start;
+  min-width: 140px;
+  max-width: 100%;
 }
 .customer-profile-list {
   display: grid;
-  gap: 6px;
-  font-size: 12px;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
 }
 .customer-profile-list li {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .customer-profile-list li.is-inactive {
   color: var(--muted);
   text-decoration: line-through;
+}
+.customer-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+.customer-detail-sections .customer-list {
+  margin: 0;
+}
+.customer-detail-sections .customer-list th,
+.customer-detail-sections .customer-list td {
+  text-align: left;
+  padding: 14px 16px;
+}
+.customer-portal-contacts .case-table th:last-child,
+.customer-portal-contacts .case-table td:last-child {
+  text-align: center;
+}
+.customer-history-card .detail-grid {
+  margin: 0;
+  gap: 20px;
+}
+@media (max-width: 900px) {
+  .customer-profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .customer-detail-sections,
+  .customer-profile-column,
+  .customer-profile-grid {
+    gap: 16px;
+  }
+  .customer-detail-sections > .detail-card,
+  .customer-profile-box {
+    padding: 16px;
+  }
 }
 .related-case:has(.similarity-reopen) {
   flex-wrap: wrap;
