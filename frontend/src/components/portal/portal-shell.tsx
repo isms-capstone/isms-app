@@ -9,17 +9,26 @@ import { Button, cx } from "@/components/ui/primitives";
 export type PortalMe = {
   name: string;
   organization: string;
+  product?: string | null;
   scope: "own" | "organization";
   systems: { id: number; name: string; product: string }[];
 };
 
 /** Fetch a customer portal resource through the server proxy (cookie session). */
-export async function portalApi<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/portal/self/${path}`, { ...init, cache: "no-store" });
+export async function portalApi<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`/api/portal/self/${path}`, {
+    ...init,
+    cache: "no-store",
+  });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(
-      typeof data?.detail === "string" ? data.detail : "ระบบขัดข้องชั่วคราว กรุณาลองใหม่",
+      typeof data?.detail === "string"
+        ? data.detail
+        : "ระบบขัดข้องชั่วคราว กรุณาลองใหม่",
     ) as Error & { status?: number };
     error.status = response.status;
     throw error;
@@ -62,7 +71,9 @@ export function PortalShell({
     { href: "/portal/status", label: "สถานะระบบ", icon: Activity },
   ];
   async function logout() {
-    await fetch("/api/portal/auth/logout", { method: "POST" }).catch(() => null);
+    await fetch("/api/portal/auth/logout", { method: "POST" }).catch(
+      () => null,
+    );
     router.replace("/portal/login");
   }
   return (
@@ -72,7 +83,11 @@ export function PortalShell({
           <CompanyMark />
           <span>
             <strong>Deverhood HT</strong>
-            <small>ศูนย์ช่วยเหลือลูกค้า</small>
+            <small>
+              {me?.product
+                ? `ศูนย์ช่วยเหลือ ${me.product}`
+                : "ศูนย์ช่วยเหลือลูกค้า"}
+            </small>
           </span>
         </Link>
         {!isPublic || me ? (
@@ -102,7 +117,12 @@ export function PortalShell({
               <strong>{me.name}</strong>
               <small>{me.organization}</small>
             </span>
-            <Button variant="ghost" size="icon" aria-label="ออกจากระบบ" onClick={logout}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="ออกจากระบบ"
+              onClick={logout}
+            >
               <LogOut size={16} />
             </Button>
           </div>

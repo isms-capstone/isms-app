@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Segment } from "@DeverhoodHT/get-design";
 import { StatusBadge } from "@/components/cases/case-badges";
-import { PortalShell, portalApi, usePortalMe } from "@/components/portal/portal-shell";
+import {
+  PortalShell,
+  portalApi,
+  usePortalMe,
+} from "@/components/portal/portal-shell";
 import { Announcements } from "@/components/portal/announcements";
 import { EmptyState } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/format";
@@ -45,8 +49,15 @@ export default function PortalHome() {
       <Announcements compact />
       <div className="page-heading">
         <div>
-          <h1>เคสของ{me?.scope === "organization" ? `องค์กร (${me.organization})` : "ฉัน"}</h1>
-          <p>ติดตามสถานะและข้อความตอบกลับจากทีมสนับสนุน รายการอัปเดตทุก 30 วินาที</p>
+          <h1>
+            เคสของ
+            {me?.scope === "organization"
+              ? `องค์กร (${me.organization})`
+              : "ฉัน"}
+          </h1>
+          <p>
+            ติดตามสถานะและข้อความตอบกลับจากทีมสนับสนุน รายการอัปเดตทุก 30 วินาที
+          </p>
         </div>
         <Link href="/portal/new" className="button button-primary">
           <Plus size={16} aria-hidden /> แจ้งปัญหาใหม่
@@ -58,8 +69,9 @@ export default function PortalHome() {
           value={filter}
           onChange={(value) => setFilter(String(value))}
           options={[
-            { value: "open", label: "ยังไม่เสร็จ" },
-            { value: "closed", label: "เสร็จแล้ว" },
+            { value: "open", label: "กำลังดำเนินการ" },
+            { value: "resolved", label: "แก้ไขแล้ว" },
+            { value: "closed", label: "ปิดเคสแล้ว" },
             { value: "all", label: "ทั้งหมด" },
           ]}
         />
@@ -69,21 +81,33 @@ export default function PortalHome() {
           </p>
         )}
         {cases && cases.length === 0 && (
-          <EmptyState title="ไม่มีเคสในหมวดนี้" description="ถ้าพบปัญหา กด “แจ้งปัญหาใหม่” ได้เลย" />
+          <EmptyState
+            title="ไม่มีเคสในหมวดนี้"
+            description="ถ้าพบปัญหา กด “แจ้งปัญหาใหม่” ได้เลย"
+          />
         )}
         <ul className="portal-case-list">
           {cases?.map((item) => (
             <li key={item.ticket_no}>
-              <Link href={`/portal/cases/${item.ticket_no}`} className="portal-case">
+              <Link
+                href={`/portal/cases/${item.ticket_no}`}
+                className="portal-case"
+              >
                 <span className="portal-case-main">
                   <small>
-                    {item.ticket_no} · {item.product || "ไม่ระบุผลิตภัณฑ์"} · แจ้งเมื่อ{" "}
-                    {formatDateTime(item.created_at)}
-                    {me?.scope === "organization" && item.reporter ? ` · ${item.reporter}` : ""}
+                    {item.ticket_no} · {item.product || "ไม่ระบุผลิตภัณฑ์"} ·
+                    แจ้งเมื่อ {formatDateTime(item.created_at)}
+                    {me?.scope === "organization" && item.reporter
+                      ? ` · ${item.reporter}`
+                      : ""}
                   </small>
                   <strong>{item.subject}</strong>
                 </span>
-                {item.replies > 0 && <span className="portal-reply-count">ตอบกลับ {item.replies}</span>}
+                {item.replies > 0 && (
+                  <span className="portal-reply-count">
+                    ตอบกลับ {item.replies}
+                  </span>
+                )}
                 <StatusBadge status={item.status} />
               </Link>
             </li>

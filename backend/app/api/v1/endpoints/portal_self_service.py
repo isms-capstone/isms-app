@@ -24,7 +24,7 @@ from app.db.models.ticket import OPEN_STATUSES, Ticket
 from app.db.models.ticket_history import TicketStatusHistory
 from app.db.models.work_category import TicketWorklog
 from app.db.session import get_db
-from app.services import portal_access, portal_intake
+from app.services import portal_access, portal_directory, portal_intake
 from app.services.external_communication import external_replies
 
 router = APIRouter(prefix="/portal", tags=["Self-service portal"])
@@ -57,8 +57,33 @@ class LinkRedeem(BaseModel):
     token: str = Field(min_length=20, max_length=200)
 
 
+class ProductLinkRequest(BaseModel):
+    product: str = Field(min_length=1, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
+    login: str = Field(min_length=1, max_length=255)
+
+    @field_validator("login", mode="before")
+    @classmethod
+    def trim_login(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+@router.get("/login-products")
+def login_products(db: Session = Depends(get_db)):
+    return {"products": portal_directory.public_products(db),
+            "registry_login": not bool(portal_directory.configurations())}
+
+
+@router.post("/product-magic-link", status_code=202)
+def product_link(body: ProductLinkRequest, db: Session = Depends(get_db)):
+    portal_access.request_product_link(db, body.product, body.login)
+    # Never return a token, customer details or recipient address to an unauthenticated caller.
+    return {"message": "หากบัญชีนี้มีสิทธิ์ใช้งาน เราจะส่งลิงก์ไปยังอีเมลที่ลงทะเบียนกับผลิตภัณฑ์ ลิงก์ใช้ได้ 15 นาที"}
+
+
 @router.post("/magic-link", status_code=202)
 def request_link(body: LinkRequest, db: Session = Depends(get_db)):
+    if portal_directory.configurations():
+        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์แล้วขอลิงก์เข้าสู่ระบบ")
     links = portal_access.request_magic_links(db, str(body.email))
     response = {"message": "หากอีเมลนี้อยู่ในระบบ เราได้ส่งลิงก์เข้าสู่ระบบไปแล้ว ลิงก์ใช้ได้ 15 นาที"}
     # Local development without SMTP: show the link so the flow can be tried end to end.
@@ -80,20 +105,26 @@ def me(contact: Contact = Depends(current_contact), db: Session = Depends(get_db
     systems = db.execute(select(ProductInstance.id, ProductInstance.name, Product.name)
                          .join(Product, Product.id == ProductInstance.product_id)
                          .where(ProductInstance.organization_id == contact.organization_id,
-                                ProductInstance.is_active.is_(True), Product.is_active.is_(True))
+                                ProductInstance.is_active.is_(True), Product.is_active.is_(True),
+                                Product.id == portal_access.product_id(contact)
+                                if portal_access.product_id(contact) else True)
                          .order_by(Product.name, ProductInstance.name)).all()
+    product = db.get(Product, portal_access.product_id(contact)) if portal_access.product_id(contact) else None
     return {"name": contact.name, "organization": organization.name, "scope": contact.portal_scope,
+            "product": product.name if product else None,
             "systems": [{"id": row[0], "name": row[1], "product": row[2]} for row in systems]}
 
 
 @router.get("/me/cases")
-def my_cases(status: Literal["open", "closed", "all"] = "all", contact: Contact = Depends(current_contact),
+def my_cases(status: Literal["open", "resolved", "closed", "all"] = "all", contact: Contact = Depends(current_contact),
              db: Session = Depends(get_db)):
     query = portal_access.visible_cases(contact)
     if status == "open":
         query = query.where(Ticket.status.in_(OPEN_STATUSES))
     elif status == "closed":
-        query = query.where(Ticket.status.not_in(OPEN_STATUSES))
+        query = query.where(Ticket.status.in_(("CLOSED", "DUPLICATE")))
+    elif status == "resolved":
+        query = query.where(Ticket.status == "RESOLVED")
     rows = db.scalars(query.order_by(Ticket.created_at.desc(), Ticket.id.desc()).limit(200)).all()
     names = product_names(db, {row.product_instance_id for row in rows if row.product_instance_id})
     reporters = {row.id: row.name for row in db.scalars(
@@ -139,10 +170,13 @@ def my_case(ticket_no: str, contact: Contact = Depends(current_contact), db: Ses
 def open_my_case(request: Request, subject: str = Form(...), description: str = Form(""),
                  product_instance_id: int = Form(...), screenshot: UploadFile | None = File(None),
                  contact: Contact = Depends(current_contact), db: Session = Depends(get_db)):
+    instance = db.get(ProductInstance, product_instance_id)
+    if portal_access.product_id(contact) and (not instance or instance.product_id != portal_access.product_id(contact)):
+        raise HTTPException(422, "กรุณาเลือกระบบของผลิตภัณฑ์ที่เข้าสู่ระบบอยู่")
     portal_intake.lock_organization(db, contact.organization_id)
     ticket = portal_intake.open_case(
         db, actor=portal_intake.intake_actor(db), contact=contact,
-        instance=db.get(ProductInstance, product_instance_id), subject=subject, description=description,
+        instance=instance, subject=subject, description=description,
         screenshot=screenshot, user_agent=request.headers.get("user-agent"), source="self_service")
     return {"ticket_no": ticket.ticket_no}
 
