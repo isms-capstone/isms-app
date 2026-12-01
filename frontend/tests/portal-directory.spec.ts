@@ -53,7 +53,7 @@ for (const single of [true, false]) {
   test(
     single
       ? "One Product is selected automatically after login"
-      : "Multiple authorized Products can be filtered after login",
+      : "Multiple Product accounts see the combined case list without a picker",
     async ({ page }) => {
       await page.route("**/api/portal/self/me", (route) =>
         route.fulfill({
@@ -87,22 +87,11 @@ for (const single of [true, false]) {
           .poll(() => requests.some((url) => url.includes("product_id=1")))
           .toBe(true);
       } else {
-        const picker = page.getByRole("group", { name: "ผลิตภัณฑ์" });
         await expect(
-          picker.getByRole("button", { name: "GETA", exact: true }),
-        ).toBeVisible();
-        await expect(
-          picker.getByRole("button", { name: "Logbook", exact: true }),
-        ).toBeVisible();
-        await picker
-          .getByRole("button", { name: "Logbook", exact: true })
-          .click();
-        await expect(
-          picker.getByRole("button", { name: "Logbook", exact: true }),
-        ).toHaveAttribute("aria-pressed", "true");
-        await expect
-          .poll(() => requests.some((url) => url.includes("product_id=2")))
-          .toBe(true);
+          page.getByRole("group", { name: "ผลิตภัณฑ์" }),
+        ).toHaveCount(0);
+        await expect.poll(() => requests.length).toBeGreaterThan(0);
+        expect(requests[requests.length - 1]).not.toContain("product_id=");
       }
       await page.getByText("แก้ไขแล้ว", { exact: true }).click();
       await expect

@@ -146,10 +146,21 @@ textarea::placeholder {
   color: var(--muted);
 }
 .text-link {
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--ink);
+  text-decoration: none;
   font-size: 12px;
+  transition: color 150ms ease;
+}
+.text-link:hover,
+.text-link:focus-visible,
+.case-number-cell a:hover,
+.case-number-cell a:focus-visible,
+.preview-link:hover,
+.preview-link:focus-visible,
+a:not([class]):hover,
+a:not([class]):focus-visible {
+  color: var(--brand);
+  text-decoration: none;
 }
 .surface {
   @apply rounded-panel bg-white;
@@ -1360,7 +1371,7 @@ textarea:focus {
   font-size: 10px !important;
 }
 .case-number-cell a {
-  color: var(--brand);
+  color: var(--ink);
   font-weight: 500;
 }
 .case-number-cell small {
@@ -3545,17 +3556,7 @@ textarea:focus {
   opacity: 1;
 }
 
-.portal-product-picker {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-.portal-product-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.portal-product-options > button {
-  flex: 1 1 140px;
-  min-width: 0;
+.case-number-cell a:hover,
+.case-number-cell a:focus-visible {
+  color: var(--brand);
 }

@@ -10,7 +10,7 @@ import {
   usePortalMe,
 } from "@/components/portal/portal-shell";
 import { Announcements } from "@/components/portal/announcements";
-import { Button, EmptyState } from "@/components/ui/primitives";
+import { EmptyState } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/format";
 
 type PortalCase = {
@@ -25,14 +25,8 @@ type PortalCase = {
 
 export default function PortalHome() {
   const me = usePortalMe();
-  const [productChoice, setProductChoice] = useState("");
   const products = me?.products || [];
-  const selectedProduct =
-    products.length === 1
-      ? String(products[0].id)
-      : products.some((item) => String(item.id) === productChoice)
-        ? productChoice
-        : "";
+  const selectedProduct = products.length === 1 ? String(products[0].id) : "";
   const [filter, setFilter] = useState("open"),
     [cases, setCases] = useState<PortalCase[] | null>(null),
     [error, setError] = useState("");
@@ -74,44 +68,6 @@ export default function PortalHome() {
         </Link>
       </div>
       <section className="surface detail-card">
-        {products.length > 1 ? (
-          <div className="portal-product-picker">
-            <h2>เลือกผลิตภัณฑ์ที่ต้องการดู</h2>
-            <div
-              role="group"
-              aria-label="ผลิตภัณฑ์"
-              className="portal-product-options"
-            >
-              {[
-                { id: "", name: "ทั้งหมด" },
-                ...products.map((item) => ({
-                  id: String(item.id),
-                  name: item.name,
-                })),
-              ].map((item) => (
-                <Button
-                  key={item.id || "all"}
-                  type="button"
-                  variant={
-                    selectedProduct === item.id ? "primary" : "secondary"
-                  }
-                  aria-pressed={selectedProduct === item.id}
-                  onClick={() => {
-                    if (selectedProduct === item.id) return;
-                    setCases(null);
-                    setProductChoice(item.id);
-                  }}
-                >
-                  {item.name}
-                </Button>
-              ))}
-            </div>
-          </div>
-        ) : products.length === 1 ? (
-          <p className="mb-4">
-            ผลิตภัณฑ์: <strong>{products[0].name}</strong>
-          </p>
-        ) : null}
         <Segment
           aria-label="สถานะเคส"
           value={filter}
