@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base_class import Base
@@ -38,6 +38,7 @@ class PortalMagicLink(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    directory_contexts: Mapped[list | None] = mapped_column(JSON)
     directory_key: Mapped[str | None] = mapped_column(String(50))
     directory_login: Mapped[str | None] = mapped_column(String(255))
     directory_subject: Mapped[str | None] = mapped_column(String(255))

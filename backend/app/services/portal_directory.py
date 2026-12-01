@@ -3,6 +3,8 @@
 The JSON contract here is an ISMS integration contract, not an assertion that
 GETA/GetX/Logbook already implement it. See docs/PORTAL-UPDATE.md.
 """
+from concurrent.futures import ThreadPoolExecutor
+
 import json
 import os
 from urllib.parse import urlsplit
@@ -77,10 +79,7 @@ def eligible(db, organization_id, product_id):
                                          ProductInstance.is_active.is_(True)).limit(1)))
 
 
-def lookup(db, key, login):
-    config = configurations().get(key)
-    if not config:
-        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์ที่เปิดให้บริการ")
+def fetch_user(config, login):
     try:
         # No redirects: a directory must never redirect our App Secret elsewhere.
         with httpx.Client(timeout=5.0, follow_redirects=False, trust_env=False) as client:
@@ -95,7 +94,39 @@ def lookup(db, key, login):
         user = DirectoryUser.model_validate(response.json())
     except (httpx.HTTPError, ValueError, ValidationError):
         raise HTTPException(503, UNAVAILABLE) from None
+    return user
+
+
+def lookup(db, key, login):
+    config = configurations().get(key)
+    if not config:
+        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์ที่เปิดให้บริการ")
+    user = fetch_user(config, login)
+    if user is None:
+        return None
     organization_id = config.organization_map.get(user.organization_id)
     if not user.active or not organization_id or not eligible(db, organization_id, config.product_id):
         return None
     return config, user, organization_id
+
+
+def lookup_email(db, email):
+    """Search configured Products without exposing membership before email proof.
+
+    Network requests run in parallel; database reads remain on the caller thread.
+    A failing source aborts the request rather than granting partial/stale access.
+    """
+    configs = configurations()
+    if len(configs) > 8:
+        raise HTTPException(503, UNAVAILABLE)
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        pending = [(key, config, executor.submit(fetch_user, config, email)) for key, config in configs.items()]
+        results = []
+        for key, config, future in pending:
+            user = future.result()
+            if not user or str(user.email).lower() != email.lower() or not user.active:
+                continue
+            organization_id = config.organization_map.get(user.organization_id)
+            if organization_id and eligible(db, organization_id, config.product_id):
+                results.append((key, config, user, organization_id))
+        return results

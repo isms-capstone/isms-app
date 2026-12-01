@@ -18,7 +18,7 @@ def test_merged_adm_cap_migration_graph_roundtrip():
     config = Config()
     config.set_main_option('script_location', str(directory))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["por03_product_directory"]
+    assert script.get_heads() == ["por04_email_portal"]
 
     engine = create_engine('sqlite://')
 

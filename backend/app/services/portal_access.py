@@ -35,6 +35,7 @@ def issue_session(contact):
     expires = datetime.now(timezone.utc) + timedelta(hours=settings.PORTAL_SESSION_HOURS)
     return jwt.encode({"type": SESSION_TYPE, "sub": str(contact.id), "org": contact.organization_id,
                        "directory": getattr(contact, "_portal_directory", None),
+                       "directory_link": getattr(contact, "_portal_directory_link", None),
                        "sso_product": getattr(contact, "_portal_sso_product_id", None),
                        "exp": expires}, settings.SECRET_KEY, algorithm="HS256")
 
@@ -58,7 +59,13 @@ def contact_from_session(db, token):
             or not organization or not organization.is_active):
         raise HTTPException(401, EXPIRED)
     context = claims.get("directory")
-    if context:
+    if claims.get("directory_link"):
+        row = db.get(PortalMagicLink, claims["directory_link"])
+        if not row or row.contact_id != contact.id or row.used_at is None or not row.directory_contexts:
+            raise HTTPException(401, EXPIRED)
+        validate_directories(db, contact, row.directory_contexts)
+        contact._portal_directory_link = row.token_hash
+    elif context:
         validate_directory(db, contact, context)
     elif claims.get("sso_product"):
         sso_product = claims["sso_product"]
@@ -90,6 +97,34 @@ def validate_directory(db, contact, context, expected_email=None):
     contact._portal_product_id = config.product_id
 
 
+def validate_directories(db, contact, contexts):
+    if (not isinstance(contexts, list) or not 1 <= len(contexts) <= 8
+            or not all(isinstance(c, dict) and all(isinstance(c.get(k), str)
+                       for k in ("key", "login", "subject", "email")) for c in contexts)):
+        raise HTTPException(401, EXPIRED)
+    email = contexts[0]["email"]
+    matches = {key: (config, user, org) for key, config, user, org in portal_directory.lookup_email(db, email)}
+    products = []
+    for context in contexts:
+        match = matches.get(context["key"])
+        if not match or context["email"] != email:
+            raise HTTPException(401, EXPIRED)
+        config, user, organization_id = match
+        if organization_id != contact.organization_id or user.subject != context["subject"]:
+            raise HTTPException(401, EXPIRED)
+        products.append(config.product_id)
+    contact._portal_product_ids = sorted(set(products))
+    contact._portal_product_id = products[0] if len(set(products)) == 1 else None
+
+
+def product_ids(contact):
+    ids = getattr(contact, "_portal_product_ids", None)
+    if ids is not None:
+        return ids
+    single = product_id(contact)
+    return [single] if single else None
+
+
 def product_id(contact):
     return getattr(contact, "_portal_product_id", None)
 
@@ -100,9 +135,9 @@ def visible_cases(contact):
                                  Ticket.status.not_in(("DRAFT", "CANCELLED")))
     if contact.portal_scope != "organization":
         query = query.where(Ticket.contact_id == contact.id)
-    if product_id(contact):
+    if product_ids(contact) is not None:
         query = query.where(Ticket.product_instance_id.in_(
-            select(ProductInstance.id).where(ProductInstance.product_id == product_id(contact))))
+            select(ProductInstance.id).where(ProductInstance.product_id.in_(product_ids(contact)))))
     return query
 
 
@@ -153,10 +188,11 @@ def request_product_link(db, key, login):
     db.commit()
 
 
-def queue_link(db, contact, email, now, directory=None):
+def queue_link(db, contact, email, now, directory=None, contexts=None):
     token = secrets.token_urlsafe(32)
     db.add(PortalMagicLink(token_hash=_hash(token), contact_id=contact.id, email=email,
                            created_at=now, expires_at=now + timedelta(minutes=LINK_MINUTES),
+                           directory_contexts=contexts,
                            directory_key=directory["key"] if directory else None,
                            directory_login=directory["login"] if directory else None,
                            directory_subject=directory["subject"] if directory else None))
@@ -170,6 +206,32 @@ def queue_link(db, contact, email, now, directory=None):
                               f"(ใช้ได้ครั้งเดียว ภายใน {LINK_MINUTES} นาที)\n"
                               f"{url}\n\nหากคุณไม่ได้ขอลิงก์นี้ ไม่ต้องดำเนินการใด ๆ")))
     return url
+
+
+def request_email_links(db, email):
+    from app.services.portal_intake import lock_organization, resolve_product_identity
+
+    email = email.strip().lower()
+    now = utcnow()
+    throttle_directory_request(db, "email", email, now)
+    if not portal_directory.configurations():
+        return request_magic_links(db, email, now)
+    matches = portal_directory.lookup_email(db, email)
+    groups = {}
+    for key, config, user, organization_id in sorted(matches, key=lambda row: (row[3], row[0])):
+        lock_organization(db, organization_id)
+        contact = resolve_product_identity(db, organization_id, key, user.subject, user.name, user.email)
+        group = groups.setdefault(contact.id, (contact, []))
+        group[1].append({"key": key, "login": email, "subject": user.subject, "email": email})
+    for contact, contexts in groups.values():
+        recent = db.scalar(select(PortalMagicLink.token_hash).where(
+            PortalMagicLink.contact_id == contact.id,
+            PortalMagicLink.created_at > now - timedelta(seconds=LINK_RESEND_SECONDS)).limit(1))
+        if not recent:
+            queue_link(db, contact, email, now, contexts=contexts)
+    db.commit()
+    # Never return directory tokens, even in local mode.
+    return []
 
 
 def request_magic_links(db, email, now=None):
@@ -203,7 +265,10 @@ def redeem_magic_link(db, token, now=None):
     contact = db.get(Contact, row.contact_id)
     if not contact or not contact.is_active:
         raise HTTPException(401, "ลิงก์หมดอายุหรือถูกใช้ไปแล้ว กรุณาขอลิงก์ใหม่")
-    if row.directory_key:
+    if row.directory_contexts:
+        validate_directories(db, contact, row.directory_contexts)
+        contact._portal_directory_link = row.token_hash
+    elif row.directory_key:
         validate_directory(db, contact, {"key": row.directory_key, "login": row.directory_login,
                                         "subject": row.directory_subject, "email": row.email})
     elif portal_directory.configurations():
@@ -218,7 +283,9 @@ def redeem_magic_link(db, token, now=None):
 
 def purge_expired_links(db, now=None):
     now = now or utcnow()
-    db.query(PortalMagicLink).filter(or_(PortalMagicLink.expires_at < now - timedelta(days=1),
-                                         PortalMagicLink.used_at < now - timedelta(days=1))
-                                     ).delete(synchronize_session=False)
+    retention = timedelta(hours=max(24, settings.PORTAL_SESSION_HOURS + 1))
+    db.query(PortalMagicLink).filter(or_(
+        PortalMagicLink.used_at.is_(None) & (PortalMagicLink.expires_at < now - timedelta(days=1)),
+        PortalMagicLink.used_at < now - retention,
+    )).delete(synchronize_session=False)
     db.commit()

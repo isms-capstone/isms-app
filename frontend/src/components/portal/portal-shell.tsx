@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Activity, ClipboardList, LogOut, Plus } from "lucide-react";
+import { Activity, ClipboardList, LogIn, LogOut, Plus } from "lucide-react";
 import { CompanyMark } from "@/components/layout/sidebar";
 import { Button, cx } from "@/components/ui/primitives";
 
@@ -10,6 +10,7 @@ export type PortalMe = {
   name: string;
   organization: string;
   product?: string | null;
+  products?: { id: number; name: string }[];
   scope: "own" | "organization";
   systems: { id: number; name: string; product: string }[];
 };
@@ -37,16 +38,16 @@ export async function portalApi<T>(
 }
 
 /** Current customer; sends the visitor to sign-in when the session is missing or expired. */
-export function usePortalMe() {
+export function usePortalMe(required = true) {
   const router = useRouter();
   const [me, setMe] = useState<PortalMe | null>(null);
   const load = useCallback(() => {
     portalApi<PortalMe>("me")
       .then(setMe)
       .catch((error: Error & { status?: number }) => {
-        if (error.status === 401) router.replace("/portal/login");
+        if (required && error.status === 401) router.replace("/portal/login");
       });
-  }, [router]);
+  }, [router, required]);
   useEffect(() => {
     const timer = setTimeout(load, 0);
     return () => clearTimeout(timer);
@@ -79,7 +80,10 @@ export function PortalShell({
   return (
     <main id="main-content" className="portal-page min-h-screen">
       <header className="portal-top-bar">
-        <Link href="/portal" className="portal-brand">
+        <Link
+          href={isPublic && !me ? "/portal/login" : "/portal"}
+          className="portal-brand"
+        >
           <CompanyMark />
           <span>
             <strong>Deverhood HT</strong>
@@ -106,8 +110,25 @@ export function PortalShell({
           </nav>
         ) : (
           <nav aria-label="เมนูศูนย์ช่วยเหลือ" className="portal-nav">
-            <Link href="/portal/login" className="portal-nav-item">
-              เข้าสู่ระบบเพื่อติดตามเคส
+            <Link
+              href="/portal/login"
+              className={cx(
+                "portal-nav-item",
+                pathname === "/portal/login" && "active",
+              )}
+              aria-current={pathname === "/portal/login" ? "page" : undefined}
+            >
+              <LogIn size={16} aria-hidden /> เข้าสู่ระบบ
+            </Link>
+            <Link
+              href="/portal/status"
+              className={cx(
+                "portal-nav-item",
+                pathname === "/portal/status" && "active",
+              )}
+              aria-current={pathname === "/portal/status" ? "page" : undefined}
+            >
+              <Activity size={16} aria-hidden /> สถานะระบบ
             </Link>
           </nav>
         )}

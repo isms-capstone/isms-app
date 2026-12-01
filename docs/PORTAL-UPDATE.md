@@ -1,63 +1,31 @@
-# Portal product lookup → Magic Link
+# Portal รวม: อีเมล → Magic Link → Product ตามสิทธิ์
 
-Branch: `feature/portal_update`, based on develop `3749507`.
+Branch: `feature/portal_update` (แก้ใน repo เดิม `C:/Users/MuNe/ISMS/isms-app`).
 
-## สรุป Flow ที่ปรับ
+## Flow ปัจจุบัน
 
-เลือก Product → กรอก username/อีเมล → ISMS เรียก API ของ Product ด้วย App ID/Secret
-→ ส่ง Magic Link ไปยังอีเมลที่ระบบต้นทางยืนยัน → กดลิงก์และยืนยัน → ดู/แจ้งเคสของ Product นั้น
+1. เปิด `/portal/login` กรอกอีเมล ไม่ต้องเลือก Product หรือกรอกรหัสผ่าน
+2. หากเชื่อม API แล้ว ISMS ค้นอีเมลกับ Product ต้นทางด้วย App ID/Secret ฝั่งเซิร์ฟเวอร์
+3. ส่ง Magic Link ไปยังอีเมลที่ต้นทางยืนยันว่าตรงกับอีเมลที่ขอเข้า
+4. กดลิงก์และยืนยัน เข้า Portal รวม `/portal`
+5. Product เดียว: เลือกอัตโนมัติ หลาย Product: เลือก ทั้งหมด หรือ Product ที่ต้องการหลังเข้าสู่ระบบ
+6. ฟอร์มแจ้งปัญหาเลือกได้เฉพาะระบบที่มีสิทธิ์ ดูเคสตามสิทธิ์ own/organization เดิม
 
-ไม่ต้องใช้หรือเก็บรหัสผ่าน Product และไม่ต้องสร้างระบบล็อกอินกลางใหม่
-ตอนนี้ยังไม่มี API จริงจากทีม Product จึงทดสอบตัวเชื่อมด้วย API จำลอง
-เมื่อยังไม่ตั้งค่า `PORTAL_DIRECTORIES` หน้าเว็บจะยังรับอีเมลผู้ติดต่อเดิม
-อย่านำค่า URL/ID ตัวอย่างไปใช้กับข้อมูลจริงโดยไม่ตรวจสอบ
+อีเมลเดียวในหลายองค์กรจะได้รับลิงก์แยกตามองค์กร (และผู้ติดต่อหาก mapping เดิมแยกกัน)
+ไม่รวมองค์กรหรือบัญชีเข้าด้วยกันอัตโนมัติ ชื่อ Product จะไม่ถูกเปิดเผยก่อนยืนยันอีเมล
+ลิงก์ Product เก่าไม่ใช้เป็นหลักฐานสิทธิ์ หน้า Login เป็นหน้ารวมเดียวกัน
 
-## What changes
+## สถานะการเชื่อมต่อ
 
-The customer chooses a Product and enters its username or email. ISMS calls a
-server-side directory API with its own App ID/App Secret, looks up the source
-account and maps its organization to the local registry. It emails a one-time
-15-minute link **only to the email returned by that trusted API**. Clicking the
-link and confirming signs into ISMS. ISMS never requests or stores the customer's
-Product password and does not distribute a shared cookie to Product websites.
+ยังไม่มี API จริงหรือ App ID/Secret จากทีม Product ทดสอบตัวเชื่อมด้วย HTTP mocks
+เท่านั้น เมื่อไม่ตั้งค่า `PORTAL_DIRECTORIES` จะใช้ผู้ติดต่อ อีเมล และระบบที่องค์กร
+ลงทะเบียนไว้ใน ISMS เดิมแทน จึงลอง Flow รวมในเครื่องได้ก่อน
+การเปลี่ยนรหัสผ่านของ Product ไม่กระทบ เพราะ ISMS ไม่รับหรือเก็บรหัสผ่าน Product
 
-App credentials authenticate ISMS to the directory; email possession authenticates
-the customer. A successful directory lookup alone never creates a session.
+## Proposed API contract (must agree with Product teams)
 
-The portal session is scoped to the selected Product and existing contact scope
-(`own` or `organization`). Lists, case detail and case creation enforce that
-boundary on the server. Each authenticated request rechecks the source account;
-disabled accounts, changed email, changed source identity or removed product
-access stop working. A source outage returns a retryable error, not access based
-on stale data. No directory cache is used in this version.
-
-`/portal/login?product=geta` preselects a configured Product; a changed URL never
-grants access. Portal branding shows the Product after login. Case filters say
-กำลังดำเนินการ / แก้ไขแล้ว / ปิดเคสแล้ว / ทั้งหมด.
-
-## Integration status — not connected to real Product APIs yet
-
-No actual GETA/GetX/Logbook API specification or credentials were supplied.
-The adapter below is a **proposed ISMS contract**, tested with HTTP mocks. It must
-be mapped to the company's actual API before claiming live integration. No
-customer data was imported and no real email was sent during implementation.
-
-Ask each Product team for:
-
-- approved HTTPS lookup endpoint and authentication mechanism;
-- stable user ID, authoritative registered email and account enabled flag;
-- stable organization/project identifier and the mapping to ISMS organizations;
-- whether one account can belong to multiple projects (this first contract
-  requires one unambiguous organization per Product lookup; never pick one silently);
-- required availability/rate limits and approval for customer-directory access.
-
-If a Product's response/auth format differs, adapt `portal_directory.lookup()`;
-do not change the customer-facing session or trust browser-supplied organization IDs.
-
-## Proposed API contract
-
-Server-side configuration `PORTAL_DIRECTORIES` is JSON, with one key per Product.
-Do not put App Secret in frontend env, URLs, source control or logs.
+Set server-only `PORTAL_DIRECTORIES` JSON. The following is an ISMS proposal,
+not a claim that GETA/GetX/Logbook already implement this API:
 
 ```json
 {
@@ -65,119 +33,85 @@ Do not put App Secret in frontend env, URLs, source control or logs.
     "name": "GETA",
     "product_id": 2,
     "lookup_url": "https://directory.example.org/isms/lookup",
-    "app_id": "replace-with-issued-app-id",
+    "app_id": "replace-with-issued-id",
     "app_secret": "replace-with-issued-secret",
     "organization_map": {"source-school-42": 7}
   }
 }
 ```
 
-`product_id` and organization map values are **existing local IDs**, not the
-example numbers above. Add GetX/Logbook or a new Product using another entry.
-Only active local Products appear in the sign-in dropdown. Local organization
-and active customer-system registration must also exist before a link is queued.
-
-ISMS sends `POST lookup_url` with headers `X-App-ID`, `X-App-Secret` and JSON
-`{"login":"entered-username-or-email"}`. HTTPS is mandatory; credentials never
-follow redirects. Timeout is five seconds. Expected response:
+Replace example IDs with existing local Product/organization IDs. API uses POST
+with `X-App-ID`, `X-App-Secret` and `{"login":"customer@example.org"}`. It must
+support **email lookup**, return one unambiguous membership, and use 404 for absent
+accounts. Multiple projects per Product require an explicit future contract,
+not silently picking an organization. Expected 200 JSON:
 
 ```json
-{
-  "subject": "stable-user-123",
-  "organization_id": "source-school-42",
-  "name": "Customer name",
-  "email": "registered@example.org",
-  "active": true
-}
+{"subject":"stable-user-id","organization_id":"source-school-42","name":"Customer","email":"customer@example.org","active":true}
 ```
 
-Use HTTP 404 for unknown accounts. A disabled/unmapped/ineligible account receives
-the same generic browser message as an unknown account. 401/403, redirects,
-malformed data, invalid configuration and outages fail closed with a generic 503.
-No token or recipient address is returned by the product-link request, including
-local mode. Request throttling is shared in the database: 3 attempts per exact
-Product/login per minute, plus 120 total requests per minute. The successful-link
-resend delay is also 60 seconds. Deployment should add gateway/IP rate limits.
+`active` must mean entitlement to this Product. Stable IDs must not be reassigned.
+The registered returned email must equal the requested email; browser-supplied
+organization IDs, passwords, source URLs and cookie sharing are never trusted.
+Configured endpoints use HTTPS only, never follow redirects with credentials,
+and have a five-second timeout. Up to eight configured source lookups run in
+parallel; database work stays on one thread. A source outage fails closed with
+503 and queues no partial login, rather than falling back to local registry data.
+No App Secret, customer list or directory token is returned to unauthenticated
+callers. There is no directory cache in this version.
 
-The source `active` flag must confirm current access to the selected Product,
-not merely that a global directory account exists. Each configured endpoint/app
-credential pair must enforce that Product's account membership.
+## Session and permission checks
 
-The one-time link stores source Product/login/subject; identity mapping uses
-Product + stable source subject. Source account IDs must not be reassigned.
-Matching contacts by verified email stays within the mapped organization and
-preserves existing `portal_scope` (new contacts default to `own`). This is not a
-bulk contact import or a general replacement of registry contact emails.
+New emailed links store all verified Product/source identities for a single
+contact and organization. Only a hash of the one-time token is stored in its
+lookup column. Session cookies reference that row rather than embedding all
+memberships, keeping cookies small. Each authenticated request and redemption
+rechecks the saved source identities, registered email and Product eligibility.
+A disabled/reassigned account, changed email or revoked membership invalidates
+that session; request a new link to obtain current permissions.
 
-## Compatibility and deployment
+Case list/detail/create enforce the authorized Product set and own/organization
+visibility server-side. A UI Product filter never grants access. Legacy signed
+Product SSO entry remains supported with a Product-scoped session.
+With no configured directories the existing registered-contact login remains;
+when configured, old unscoped registry sessions/links cannot bypass source checks.
 
-With empty `PORTAL_DIRECTORIES`, the existing registered-email login remains
-available so development is usable before Product APIs exist. Configuring any
-directory switches public login to Product selection and disables the unscoped
-registry-email route and old unscoped sessions/links. Existing signed SSO intake
-endpoints remain available. Newly exchanged SSO grants create Product-scoped
-sessions, based on the already verified grant; these use local contact and
-organization/Product eligibility checks, not the new email directory flow.
+Request throttling: three attempts per normalized email per minute and 120 total
+per minute, shared in the database. Successful link resend delay: 60 seconds.
+Magic Links expire in 15 minutes, work once, and are redeemed only by explicit
+POST confirmation (mail scanner GET does not consume them). Production needs
+working SMTP and the mail worker. Local registry-only mode without SMTP exposes
+its existing development link; configured source mode never exposes links.
 
-Rebuild backend, frontend **and the existing routing/mail worker**, then apply
-`python -m alembic upgrade head` before startup. This adds three nullable fields
-on `portal_magic_link` and a small rate-limit table; it does not replace customer
-data. Pass `PORTAL_DIRECTORIES` to the backend (base compose now supports it).
-Keep the mail worker running with `POR_SMTP_*` configured to deliver queued links.
-Use the deployment's existing `PORTAL_BASE_URL` and HTTPS.
+## Deployment
 
-## Manual acceptance checks once the real API is available
+Rebuild backend/frontend and the shared worker image, then apply
+`python -m alembic upgrade head` before starting the application.
+New revision `por04_email_portal` adds one nullable JSON column on
+`portal_magic_link`, following `por03_product_directory`. It does not replace
+customer data. Set the public `PORTAL_BASE_URL`, HTTPS and `POR_SMTP_*` for real mail.
+Consumed-link retention is at least the configured session duration plus one hour (minimum one day).
+Do not commit real `.env` files or App Secrets.
 
-1. Open `/portal/login`. Choose a Product, enter an existing username, request a
-   link. Expect a generic confirmation. Inspect that the email arrives at the
-   **source account's registered address**, not an arbitrary entered address.
-2. Before clicking, confirm you cannot access `/api/portal/self/me` without a
-   session. Click the email link and press เข้าสู่ระบบ. Expect correct customer,
-   organization, Product heading and eligible systems only.
-3. Create a case; view its detail and the list. An `own` contact cannot view a
-   colleague's case; an `organization` contact can, within the same Product.
-   Attempting another Product's case URL/system ID must be denied.
-4. Try the same username in another Product with a different source account.
-   Expect its own identity and Product context, not the first Product's account.
-5. Change the Product password: request another email link and sign in normally
-   (no copied password exists). Change registered email: an old unused link and
-   active session must stop working; a new link goes to the current email.
-6. Disable the source account or local organization/system. Expect no new link;
-   existing sessions and pending links are denied at their next check.
-7. Click a used link again, or wait over 15 minutes: expect rejection. Request
-   repeatedly: expect throttling, with no duplicate successful email in 60 seconds.
-8. Stop the directory API: expect a retryable error without logging in. Restore
-   it and retry. No App Secret, token or customer email should appear in the
-   request-link response or product-list response.
-9. Test all four status filters against cases in their corresponding statuses.
+## วิธีทดสอบ Manual
 
-Automated directory coverage uses `httpx.MockTransport`, not live customer APIs:
+1. เพิ่มอีเมลของคุณให้ผู้ติดต่อที่ใช้งานอยู่ขององค์กรที่มีระบบลงทะเบียนแล้ว
+2. เปิด `/portal/login` กรอกอีเมลและกดส่งลิงก์ ในโหมดพัฒนาไม่มี SMTP ให้กดลิงก์ที่แสดง
+3. กดยืนยัน ดูว่าชื่อองค์กรและเคสเป็นของผู้ติดต่อนี้ ไม่เห็นเคสของคนอื่นเมื่อสิทธิ์เป็น own
+4. องค์กรมี Product เดียว: ชื่อ Product ขึ้นอัตโนมัติ ไม่ต้องเลือกก่อน Login
+5. หลาย Product: เลือกตัวกรองหลัง Login ผลเคสต้องตรงกับ Product และสถานะที่เลือก
+6. เปิดฟอร์มแจ้งปัญหา: ต้องเลือกได้เฉพาะระบบในสิทธิ์ขององค์กร/บัญชีนี้
+7. ลอง URL เคสองค์กรอื่นหรือ Product ที่ไม่ได้รับสิทธิ์: ต้องดูไม่ได้
+8. ใช้ลิงก์เดิมซ้ำหรือรอเกิน 15 นาที: ต้องถูกปฏิเสธ
+9. หน้า สถานะระบบ ต้องกดกลับหน้า Login ได้โดยไม่วน ไม่มีการบังคับ Login เพื่อดูประกาศสาธารณะ
+10. เมื่อ API จริงพร้อม: ทดสอบอีเมลเดียวหลาย Product, อีเมลไม่ตรงต้นทาง,
+    ยกเลิกสิทธิ์, เปลี่ยนอีเมล, API ล่ม และอีเมลเดียวหลายองค์กร ต้องแยกขอบเขตถูกต้อง
 
-```powershell
-Set-Location backend
-python -m pytest tests/test_portal_directory.py tests/test_portal_self_service.py tests/test_portal_sso.py -q
-```
+## Checks and limits
 
-## Verification on 1 December 2026
-
-- Full backend suite: 183 passed / 4 skipped. Afterwards, the final directory
-  and migration suite passed 17 tests, including SSO compatibility and status filters.
-- Frontend lint, TypeScript check and production build passed.
-- Browser tests on Edge: 3 passed, including mobile login, invalid Product and
-  directory failure, Product branding and status filter requests.
-- New migration upgraded/downgraded twice against a disposable SQLite schema
-  while preserving an existing pending link. Alembic has one head.
-- No live Product API, real SMTP delivery or live MariaDB migration was tested.
-- Installing the existing frontend lockfile reported 10 dependency audit
-  findings (9 moderate / 1 critical). This branch does not change dependencies;
-  those findings need a separate dependency update/review.
-
-
-## Product selection before the directory is connected
-
-The public login page now lists all active Products from the ISMS catalogue.
-Each card opens its own bookmarkable login context. Unconnected Products display
-กำลังเตรียมเปิดให้บริการ and a disabled sign-in form; selecting a card never grants
-access or falls back to an unscoped email session. Configured Products retain the
-verified directory/Magic Link flow. Existing email login is explicitly separate
-at `/portal/login?registry=1`, labelled Portal รวมสำหรับผู้ติดต่อ.
+Backend tests exercise source HTTP mocks and SQLite fixtures; these are not live
+Product integration or proof of actual SMTP delivery. Migration tests cover
+upgrade/downgrade while retaining existing links. Frontend tests cover shared
+email login, one/multiple Products after login, filters and public navigation.
+Previous dependency installation reported existing frontend audit findings
+(9 moderate / 1 critical); this branch does not update those dependencies.

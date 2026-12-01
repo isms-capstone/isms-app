@@ -82,12 +82,10 @@ def product_link(body: ProductLinkRequest, db: Session = Depends(get_db)):
 
 @router.post("/magic-link", status_code=202)
 def request_link(body: LinkRequest, db: Session = Depends(get_db)):
-    if portal_directory.configurations():
-        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์แล้วขอลิงก์เข้าสู่ระบบ")
-    links = portal_access.request_magic_links(db, str(body.email))
+    links = portal_access.request_email_links(db, str(body.email))
     response = {"message": "หากอีเมลนี้อยู่ในระบบ เราได้ส่งลิงก์เข้าสู่ระบบไปแล้ว ลิงก์ใช้ได้ 15 นาที"}
     # Local development without SMTP: show the link so the flow can be tried end to end.
-    if settings.is_local and not os.getenv("POR_SMTP_HOST"):
+    if settings.is_local and not os.getenv("POR_SMTP_HOST") and not portal_directory.configurations():
         response["dev_links"] = links
     return response
 
@@ -106,19 +104,31 @@ def me(contact: Contact = Depends(current_contact), db: Session = Depends(get_db
                          .join(Product, Product.id == ProductInstance.product_id)
                          .where(ProductInstance.organization_id == contact.organization_id,
                                 ProductInstance.is_active.is_(True), Product.is_active.is_(True),
-                                Product.id == portal_access.product_id(contact)
-                                if portal_access.product_id(contact) else True)
+                                Product.id.in_(portal_access.product_ids(contact))
+                                if portal_access.product_ids(contact) is not None else True)
                          .order_by(Product.name, ProductInstance.name)).all()
-    product = db.get(Product, portal_access.product_id(contact)) if portal_access.product_id(contact) else None
+    products = {}
+    for row in systems:
+        instance = db.get(ProductInstance, row[0])
+        products[instance.product_id] = row[2]
+    product_name = next(iter(products.values())) if len(products) == 1 else None
     return {"name": contact.name, "organization": organization.name, "scope": contact.portal_scope,
-            "product": product.name if product else None,
+            "product": product_name,
+            "products": [{"id": key, "name": value} for key, value in products.items()],
             "systems": [{"id": row[0], "name": row[1], "product": row[2]} for row in systems]}
 
 
 @router.get("/me/cases")
-def my_cases(status: Literal["open", "resolved", "closed", "all"] = "all", contact: Contact = Depends(current_contact),
+def my_cases(status: Literal["open", "resolved", "closed", "all"] = "all", product_id: int | None = None,
+             contact: Contact = Depends(current_contact),
              db: Session = Depends(get_db)):
     query = portal_access.visible_cases(contact)
+    if product_id is not None:
+        allowed = portal_access.product_ids(contact)
+        if allowed is not None and product_id not in allowed:
+            raise HTTPException(403, "คุณไม่มีสิทธิ์ใช้ผลิตภัณฑ์นี้")
+        query = query.where(Ticket.product_instance_id.in_(select(ProductInstance.id).where(
+            ProductInstance.product_id == product_id, ProductInstance.organization_id == contact.organization_id)))
     if status == "open":
         query = query.where(Ticket.status.in_(OPEN_STATUSES))
     elif status == "closed":
@@ -171,7 +181,8 @@ def open_my_case(request: Request, subject: str = Form(...), description: str = 
                  product_instance_id: int = Form(...), screenshot: UploadFile | None = File(None),
                  contact: Contact = Depends(current_contact), db: Session = Depends(get_db)):
     instance = db.get(ProductInstance, product_instance_id)
-    if portal_access.product_id(contact) and (not instance or instance.product_id != portal_access.product_id(contact)):
+    allowed = portal_access.product_ids(contact)
+    if allowed is not None and (not instance or instance.product_id not in allowed):
         raise HTTPException(422, "กรุณาเลือกระบบของผลิตภัณฑ์ที่เข้าสู่ระบบอยู่")
     portal_intake.lock_organization(db, contact.organization_id)
     ticket = portal_intake.open_case(

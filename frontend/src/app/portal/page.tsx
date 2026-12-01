@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Segment } from "@DeverhoodHT/get-design";
+import { SelectControl } from "@/components/ui/company-fields";
 import { StatusBadge } from "@/components/cases/case-badges";
 import {
   PortalShell,
@@ -25,6 +26,14 @@ type PortalCase = {
 
 export default function PortalHome() {
   const me = usePortalMe();
+  const [productChoice, setProductChoice] = useState("");
+  const products = me?.products || [];
+  const selectedProduct =
+    products.length === 1
+      ? String(products[0].id)
+      : products.some((item) => String(item.id) === productChoice)
+        ? productChoice
+        : "";
   const [filter, setFilter] = useState("open"),
     [cases, setCases] = useState<PortalCase[] | null>(null),
     [error, setError] = useState("");
@@ -32,7 +41,9 @@ export default function PortalHome() {
     if (!me) return;
     let active = true;
     const load = () =>
-      portalApi<PortalCase[]>(`me/cases?status=${filter}`)
+      portalApi<PortalCase[]>(
+        `me/cases?status=${filter}${selectedProduct ? `&product_id=${selectedProduct}` : ""}`,
+      )
         .then((rows) => active && (setCases(rows), setError("")))
         .catch((e: Error) => active && setError(e.message));
     const first = setTimeout(load, 0);
@@ -42,7 +53,7 @@ export default function PortalHome() {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [me, filter]);
+  }, [me, filter, selectedProduct]);
 
   return (
     <PortalShell me={me}>
@@ -64,6 +75,30 @@ export default function PortalHome() {
         </Link>
       </div>
       <section className="surface detail-card">
+        {products.length > 1 ? (
+          <label className="grid gap-2 mb-4">
+            ผลิตภัณฑ์
+            <SelectControl
+              aria-label="ผลิตภัณฑ์"
+              value={selectedProduct}
+              onValueChange={(value) => {
+                setCases(null);
+                setProductChoice(value);
+              }}
+            >
+              <option value="">ทั้งหมด</option>
+              {products.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </SelectControl>
+          </label>
+        ) : products.length === 1 ? (
+          <p className="mb-4">
+            ผลิตภัณฑ์: <strong>{products[0].name}</strong>
+          </p>
+        ) : null}
         <Segment
           aria-label="สถานะเคส"
           value={filter}

@@ -128,7 +128,7 @@ def test_no_email_override_and_no_registry_bypass(directory):
         "product": "geta", "login": "same-user", "email": "attacker@example.org"})
     assert result.status_code == 202
     assert queued_token(factory)[1] == "verified@example.org"
-    assert client.post(f"{BASE}/magic-link", json={"email": "verified@example.org"}).status_code == 422
+    assert client.post(f"{BASE}/magic-link", json={"email": "verified@example.org"}).status_code == 202
 
 
 def test_product_boundary_for_list_detail_create_and_organization_scope(directory):
@@ -251,3 +251,88 @@ def test_catalog_visible_without_directory_but_product_login_stays_disabled(capt
     product = next(row for row in response.json()["products"] if row["key"] == f"product-{product_id}")
     assert product["ready"] is False and response.json()["registry_login"] is True
     assert client.post(f"{BASE}/product-magic-link", json={"product": product["key"], "login": "someone"}).status_code == 422
+
+
+def test_shared_email_login_collects_products_and_preserves_boundaries(directory, monkeypatch):
+    from app.db.models.ticket import Ticket
+    client, factory, data, config, state = directory
+    second = client.post("/api/v1/products", json={"code": "shared-logbook", "name": "Shared Logbook"}).json()
+    instance = client.post(f"/api/v1/organizations/{data['organization_id']}/products/{second['id']}/instances",
+        json={"code": "shared-log", "name": "Shared Logbook", "version": "1", "url": "https://log.example.org", "environment": "production"})
+    assert instance.status_code == 201, instance.text
+    config["logbook"] = {**config["geta"], "name": "Logbook", "product_id": second["id"]}
+    monkeypatch.setenv("PORTAL_DIRECTORIES", json.dumps(config))
+    sent = client.post(f"{BASE}/magic-link", json={"email": "verified@example.org"})
+    assert sent.status_code == 202 and "verified@example.org" not in sent.text
+    assert "dev_links" not in sent.json()
+    token, _ = queued_token(factory)
+    with factory() as db:
+        links = db.scalars(select(PortalMagicLink)).all()
+        assert len(links) == 1 and len(links[0].directory_contexts) == 2
+    result = client.post(f"{BASE}/magic-link/verify", json={"token": token})
+    assert result.status_code == 200, result.text
+    assert len(result.json()["session"]) < 3800
+    headers = {"X-Portal-Session": result.json()["session"]}
+    me = client.get(f"{BASE}/me", headers=headers)
+    assert me.status_code == 200, me.text
+    assert {p["id"] for p in me.json()["products"]} == {config["geta"]["product_id"], second["id"]}
+    assert me.json()["product"] is None
+    created = client.post(f"{BASE}/me/cases", headers=headers, data={"subject": "Logbook case", "product_instance_id": instance.json()["id"]})
+    assert created.status_code == 201, created.text
+    assert len(client.get(f"{BASE}/me/cases?product_id={second['id']}", headers=headers).json()) == 1
+    assert client.get(f"{BASE}/me/cases?product_id={config['geta']['product_id']}", headers=headers).json() == []
+    assert client.get(f"{BASE}/me/cases?product_id=99999", headers=headers).status_code == 403
+    state["user"]["active"] = False
+    assert client.get(f"{BASE}/me", headers=headers).status_code == 401
+
+
+def test_email_lookup_requires_matching_registered_email(directory):
+    client, factory, _, _, state = directory
+    response = client.post(f"{BASE}/magic-link", json={"email": "attacker@example.org"})
+    assert response.status_code == 202
+    with factory() as db:
+        assert db.scalar(select(PortalOutbox)) is None
+
+
+def test_shared_email_keeps_organizations_separate(directory, monkeypatch):
+    client, factory, data, config, state = directory
+    org = client.post("/api/v1/customers/organizations", json={"name": "Second email organization"}).json()
+    product_id = config["geta"]["product_id"]
+    instance = client.post(f"/api/v1/organizations/{org['id']}/products/{product_id}/instances",
+        json={"code": "other-email", "name": "Other", "version": "1", "url": "https://other.example.org", "environment": "production"})
+    assert instance.status_code == 201
+    config["other-project"] = {**config["geta"], "organization_map": {"school-1": org["id"]}}
+    monkeypatch.setenv("PORTAL_DIRECTORIES", json.dumps(config))
+    assert client.post(f"{BASE}/magic-link", json={"email": "verified@example.org"}).status_code == 202
+    with factory() as db:
+        mails = db.scalars(select(PortalOutbox)).all()
+        assert len(mails) == 2
+        tokens = [parse_qs(urlsplit(next(line for line in mail.body.splitlines() if line.startswith("http"))).query)["token"][0] for mail in mails]
+    names = set()
+    for token in tokens:
+        result = client.post(f"{BASE}/magic-link/verify", json={"token": token})
+        assert result.status_code == 200, result.text
+        headers = {"X-Portal-Session": result.json()["session"]}
+        me = client.get(f"{BASE}/me", headers=headers)
+        assert me.status_code == 200
+        names.add(me.json()["organization"])
+    assert len(names) == 2
+
+
+def test_session_memberships_survive_link_cleanup_until_session_expiry(directory, monkeypatch):
+    from datetime import timedelta
+    from app.core.config import settings
+    from app.services import portal_access
+    client, factory, _, _, _ = directory
+    monkeypatch.setattr(settings, "PORTAL_SESSION_HOURS", 72)
+    assert client.post(f"{BASE}/magic-link", json={"email": "verified@example.org"}).status_code == 202
+    token, _ = queued_token(factory)
+    result = client.post(f"{BASE}/magic-link/verify", json={"token": token})
+    assert result.status_code == 200
+    with factory() as db:
+        row = db.scalar(select(PortalMagicLink))
+        used = row.used_at
+        portal_access.purge_expired_links(db, now=used + timedelta(hours=36))
+        assert db.scalar(select(PortalMagicLink)) is not None
+        portal_access.purge_expired_links(db, now=used + timedelta(hours=74))
+        assert db.scalar(select(PortalMagicLink)) is None
