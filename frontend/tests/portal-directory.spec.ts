@@ -87,12 +87,19 @@ for (const single of [true, false]) {
           .poll(() => requests.some((url) => url.includes("product_id=1")))
           .toBe(true);
       } else {
+        const picker = page.getByRole("group", { name: "ผลิตภัณฑ์" });
         await expect(
-          page.locator('select[aria-label="ผลิตภัณฑ์"]'),
-        ).toHaveCount(1);
-        await page
-          .locator('select[aria-label="ผลิตภัณฑ์"]')
-          .selectOption("2", { force: true });
+          picker.getByRole("button", { name: "GETA", exact: true }),
+        ).toBeVisible();
+        await expect(
+          picker.getByRole("button", { name: "Logbook", exact: true }),
+        ).toBeVisible();
+        await picker
+          .getByRole("button", { name: "Logbook", exact: true })
+          .click();
+        await expect(
+          picker.getByRole("button", { name: "Logbook", exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
         await expect
           .poll(() => requests.some((url) => url.includes("product_id=2")))
           .toBe(true);

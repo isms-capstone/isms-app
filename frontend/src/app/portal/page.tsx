@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Segment } from "@DeverhoodHT/get-design";
-import { SelectControl } from "@/components/ui/company-fields";
 import { StatusBadge } from "@/components/cases/case-badges";
 import {
   PortalShell,
@@ -11,7 +10,7 @@ import {
   usePortalMe,
 } from "@/components/portal/portal-shell";
 import { Announcements } from "@/components/portal/announcements";
-import { EmptyState } from "@/components/ui/primitives";
+import { Button, EmptyState } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/format";
 
 type PortalCase = {
@@ -76,24 +75,38 @@ export default function PortalHome() {
       </div>
       <section className="surface detail-card">
         {products.length > 1 ? (
-          <label className="grid gap-2 mb-4">
-            ผลิตภัณฑ์
-            <SelectControl
+          <div className="portal-product-picker">
+            <h2>เลือกผลิตภัณฑ์ที่ต้องการดู</h2>
+            <div
+              role="group"
               aria-label="ผลิตภัณฑ์"
-              value={selectedProduct}
-              onValueChange={(value) => {
-                setCases(null);
-                setProductChoice(value);
-              }}
+              className="portal-product-options"
             >
-              <option value="">ทั้งหมด</option>
-              {products.map((item) => (
-                <option key={item.id} value={item.id}>
+              {[
+                { id: "", name: "ทั้งหมด" },
+                ...products.map((item) => ({
+                  id: String(item.id),
+                  name: item.name,
+                })),
+              ].map((item) => (
+                <Button
+                  key={item.id || "all"}
+                  type="button"
+                  variant={
+                    selectedProduct === item.id ? "primary" : "secondary"
+                  }
+                  aria-pressed={selectedProduct === item.id}
+                  onClick={() => {
+                    if (selectedProduct === item.id) return;
+                    setCases(null);
+                    setProductChoice(item.id);
+                  }}
+                >
                   {item.name}
-                </option>
+                </Button>
               ))}
-            </SelectControl>
-          </label>
+            </div>
+          </div>
         ) : products.length === 1 ? (
           <p className="mb-4">
             ผลิตภัณฑ์: <strong>{products[0].name}</strong>
