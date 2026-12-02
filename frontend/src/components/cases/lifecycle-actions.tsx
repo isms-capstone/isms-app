@@ -131,6 +131,22 @@ export function LifecycleActions({
       </label>
     );
   }
+  /** SIM-05: publishing a draft without picking a similar case means "a new, separate issue". */
+  async function confirmNotDuplicate() {
+    const q = `${ticket.subject || ""} ${ticket.description || ""}`.trim();
+    if (q.length < 10) return;
+    const params = new URLSearchParams({ q, ticket_id: String(ticket.id) });
+    if (ticket.organization_id) params.set("organization_id", String(ticket.organization_id));
+    if (ticket.product_instance_id) params.set("product_instance_id", String(ticket.product_instance_id));
+    const found = await api<{ feedback_id: number | null; decision_required: boolean }>(
+      `/tickets/similar?${params}`,
+    ).catch(() => null);
+    if (!found?.decision_required || !found.feedback_id) return;
+    await api(`/tickets/similarity-feedback/${found.feedback_id}`, {
+      method: "POST",
+      body: JSON.stringify({ decision: "new", chosen_ticket_id: null, ticket_id: ticket.id, reuse_values: null }),
+    }).catch(() => undefined);
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -144,10 +160,21 @@ export function LifecycleActions({
     try {
       if (target === "DUPLICATE")
         body.master_ticket_id = await findCaseByNumber(values.master_ticket_no || "");
-      const updated = await api<Ticket>(`/tickets/${ticket.id}/status`, {
+      const send = () =>
+        api<Ticket>(`/tickets/${ticket.id}/status`, {
           method: "PATCH",
           body: JSON.stringify(body),
         });
+      let updated: Ticket;
+      try {
+        updated = await send();
+      } catch (e) {
+        // Only when the server asks for a similar-case decision the user never made.
+        if (!(target === "NEW" && ticket.status === "DRAFT" && e instanceof Error && e.message.includes("เคสที่คล้ายกัน")))
+          throw e;
+        await confirmNotDuplicate();
+        updated = await send();
+      }
       onUpdated(updated);
       setTarget("");
       setValues({});

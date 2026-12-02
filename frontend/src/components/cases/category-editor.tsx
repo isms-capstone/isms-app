@@ -163,6 +163,7 @@ export function CategoryEditor({
                 setValue({ ...value, ...next });
               }}
               onLoading={setLoading}
+              showResolution={!["DRAFT", "NEW"].includes(ticket.status)}
             />
           </fieldset>
           {editable && (

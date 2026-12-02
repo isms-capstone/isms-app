@@ -130,11 +130,13 @@ def validate_status_transition(
     conditions = matched_rule["conditions"]
 
     if "draft_required_fields" in conditions:
-        missing = [f for f in ["contact_id", "subject", "channel"] if not str(ticket_data.get(f) or "").strip()]
+        # SRS 7.x / CAP-01: "ลูกค้า/ผู้แจ้ง" is one field — an organization alone is enough, same as direct create.
+        missing = [] if ticket_data.get("contact_id") or ticket_data.get("organization_id") else ["ลูกค้า"]
+        missing += [field_label(f) for f in ["subject", "channel"] if not str(ticket_data.get(f) or "").strip()]
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"กรุณากรอกให้ครบ: {', '.join(field_label(name) for name in missing)}"
+                detail=f"กรุณากรอกให้ครบ: {', '.join(missing)}"
             )
 
     if "assignee_required" in conditions and not ticket_data.get("assignee_id"):

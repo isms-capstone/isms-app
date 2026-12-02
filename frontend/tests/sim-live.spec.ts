@@ -198,7 +198,7 @@ test("SIM and WRK persist through the current UI, API, CAT and unified timeline"
   ).toBeVisible();
   await panel.getByRole("radio", { name: "เลือกเคสนี้" }).check();
   await panel
-    .getByRole("radio", { name: "ใช้วิธีแก้เดิม", exact: true })
+    .getByRole("radio", { name: "เคยแก้แล้ว — ใช้วิธีแก้ของเคสที่เลือก", exact: true })
     .check();
   await panel
     .getByRole("textbox", { name: "ขั้นตอนการแก้", exact: true })
@@ -212,6 +212,7 @@ test("SIM and WRK persist through the current UI, API, CAT and unified timeline"
     "base64",
   );
   const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByText("ไฟล์แนบหลักฐาน", { exact: true }).click();
   await page.getByRole("button", { name: "เลือกไฟล์", exact: true }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles({
@@ -281,7 +282,7 @@ test("SIM and WRK persist through the current UI, API, CAT and unified timeline"
   await page.getByRole("button", { name: "ค้นหาเคสคล้ายอีกครั้ง" }).click();
   await panel.getByRole("radio", { name: "เลือกเคสนี้" }).check();
   await panel
-    .getByRole("radio", { name: "ผูกกับรายการเดิม", exact: true })
+    .getByRole("radio", { name: "เรื่องเดียวกัน — ผูกกับเคสที่เลือก", exact: true })
     .check();
   await panel.getByRole("button", { name: "ยืนยันการเลือก" }).click();
   await expect(page.locator(".timeline-event.similarity_decision")).toHaveCount(

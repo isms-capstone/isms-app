@@ -126,6 +126,7 @@ export function CaptureScreen() {
     null,
   );
   const [similarBlocked, setSimilarBlocked] = useState(false);
+  const [similarPending, setSimilarPending] = useState<number | null>(null);
   const [createdFor, setCreatedFor] = useState("");
   const [members, setMembers] = useState<{ id: number; name: string }[]>([]);
   const [files, setFiles] = useState<File[]>([]);
@@ -252,9 +253,10 @@ export function CaptureScreen() {
     return () => controller.abort();
   }, [preview]);
   const onSimilarityState = useCallback(
-    (id: number | null, blocked: boolean) => {
+    (id: number | null, blocked: boolean, pending?: number | null) => {
       setSimilarFeedbackId(id);
       setSimilarBlocked(blocked);
+      setSimilarPending(pending ?? null);
     },
     [],
   );
@@ -301,13 +303,26 @@ export function CaptureScreen() {
       return;
     }
     if (!(session?.can_open_cases ?? session?.can_create_cases) || saving || optionsLoading) return;
-    if (!savedTicketId.current && !draft && similarBlocked) {
-      setError("มีเคสที่คล้ายกัน กรุณาเลือกว่าจะใช้วิธีแก้เดิม ผูกกับเคสเดิม หรือเปิดสอบสวนใหม่ ก่อนสร้างเคส");
+    if (!savedTicketId.current && !draft && similarBlocked && !similarPending) {
+      // Search is still running (debounce/1.5 s deadline); try again in a moment.
+      setError("กำลังตรวจเคสที่คล้ายกัน กรุณากดอีกครั้ง");
       return;
     }
     setSaving(true);
     setError("");
     try {
+      let feedbackId = similarFeedbackId;
+      if (!savedTicketId.current && !draft && similarBlocked && similarPending) {
+        // SIM-05: pressing "สร้างเคส" without picking a similar case means "not the same issue".
+        await api(`/tickets/similarity-feedback/${similarPending}`, {
+          method: "POST",
+          body: JSON.stringify({ decision: "new", chosen_ticket_id: null, ticket_id: null, reuse_values: null }),
+        });
+        feedbackId = similarPending;
+        setSimilarFeedbackId(similarPending);
+        setSimilarBlocked(false);
+        setSimilarPending(null);
+      }
       const ticketId =
         savedTicketId.current ??
         (
@@ -315,7 +330,7 @@ export function CaptureScreen() {
             method: "POST",
             body: JSON.stringify({
               save_as_draft: draft,
-              similarity_feedback_id: similarFeedbackId,
+              similarity_feedback_id: draft ? similarFeedbackId : feedbackId,
               capture_seconds:
                 startedAt.current === null
                   ? null
@@ -390,8 +405,8 @@ export function CaptureScreen() {
           <div>
             <h1>สร้างเคส</h1>
             <p>
-              กรอกแค่ลูกค้า หัวข้อ และช่องทาง ก็สร้างเคสได้ทันที
-              รายละเอียดอื่นค่อยเติมทีหลัง
+              บังคับแค่ลูกค้า หัวข้อ และช่องทาง ข้อมูลปัญหาอื่นกรอกเท่าที่รู้
+              แล้วค่อยเติมในหน้าเคสได้
             </p>
           </div>
           <Link className="button button-secondary" href={href("/my-work")}>
@@ -476,6 +491,41 @@ export function CaptureScreen() {
                   onChange={setSubject}
                 />
               </label>
+              <fieldset className="channel-field">
+                <legend>
+                  ช่องทาง <span className="required">*</span>
+                </legend>
+                <div className="channel-options">
+                  {Object.entries(channelNames).map(([id, label]) => {
+                    const Icon = id.startsWith("line")
+                      ? MessageCircle
+                      : id === "phone"
+                        ? Phone
+                        : id === "email"
+                          ? Mail
+                          : id === "portal"
+                            ? Globe
+                            : id === "face_to_face"
+                              ? Users
+                              : MoreHorizontal;
+                    return (
+                      <button
+                        type="button"
+                        key={id}
+                        className={cx(
+                          "channel-option",
+                          channel === id && "active",
+                        )}
+                        aria-pressed={channel === id}
+                        onClick={() => setChannel(id)}
+                      >
+                        <Icon size={14} />
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
               {preview ? (
                 <section className="related-cases">
                   <div className="related-heading">
@@ -518,9 +568,9 @@ export function CaptureScreen() {
                 <section className="related-cases">
                   <div className="related-heading">
                     <h3>ลูกค้ารายนี้มีเคสที่ยังเปิดอยู่</h3>
-                    <span>{existing.length} เคส · ถ้าเป็นเรื่องเดิมให้เพิ่มในเคสเดิมแทน</span>
+                    <span>{existing.length} เคส · ถ้าเป็นเรื่องเดิมให้เพิ่มในเคสเดิมแทน{existing.length > 3 ? " (แสดง 3 ล่าสุด)" : ""}</span>
                   </div>
-                  {existing.map((row) => (
+                  {existing.slice(0, 3).map((row) => (
                     <div className="existing-case" key={row.id}>
                       <span>
                         <small>{row.ticket_no}</small>
@@ -550,61 +600,11 @@ export function CaptureScreen() {
                   }}
                 />
               )}
-              <label>
-                บันทึกแทนเพื่อนในทีม (ไม่บังคับ)
-                <SelectControl
-                  value={createdFor}
-                  onValueChange={setCreatedFor}
-                  disabled={preview || members.length === 0}
-                >
-                  <option value="">ไม่ใช่ — ฉันเป็นผู้รับเรื่องเอง</option>
-                  {members.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.name}
-                    </option>
-                  ))}
-                </SelectControl>
-              </label>
-              <fieldset className="channel-field">
-                <legend>
-                  ช่องทาง <span className="required">*</span>
-                </legend>
-                <div className="channel-options">
-                  {Object.entries(channelNames).map(([id, label]) => {
-                    const Icon = id.startsWith("line")
-                      ? MessageCircle
-                      : id === "phone"
-                        ? Phone
-                        : id === "email"
-                          ? Mail
-                          : id === "portal"
-                            ? Globe
-                            : id === "face_to_face"
-                              ? Users
-                              : MoreHorizontal;
-                    return (
-                      <button
-                        type="button"
-                        key={id}
-                        className={cx(
-                          "channel-option",
-                          channel === id && "active",
-                        )}
-                        aria-pressed={channel === id}
-                        onClick={() => setChannel(id)}
-                      >
-                        <Icon size={14} />
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-              <details className="capture-accordion">
+              <details className="capture-accordion" open>
                 <summary>
                   <FileText size={15} />
-                  <strong>รายละเอียดเพิ่มเติม</strong>
-                  <span>(เติมทีหลังได้)</span>
+                  <strong>ข้อมูลปัญหา</strong>
+                  <span>ไม่บังคับ · กรอกเท่าที่รู้ ช่วยให้ส่งต่อทีมและคิด SLA ได้ถูก</span>
                   <ChevronDown size={15} />
                 </summary>
                 <div className="capture-optional-fields">
@@ -636,6 +636,16 @@ export function CaptureScreen() {
                           : "เลือกระบบที่ต้องการจัดหมวดหมู่จากรายการของลูกค้า"}
                     </p>
                   )}
+                  <label className="full-width">
+                    รายละเอียดปัญหา
+                    <TextArea
+                      value={description}
+                      maxLength={20000}
+                      rows={4}
+                      onValueChange={(nextValue) => setDescription(nextValue)}
+                      placeholder="อธิบายปัญหาและข้อมูลเพิ่มเติม..."
+                    />
+                  </label>
                   {select(
                     "หน่วยงาน / ภาควิชา",
                     department,
@@ -660,25 +670,35 @@ export function CaptureScreen() {
                       onChange={setCategories}
                       preview={preview}
                       onLoading={setOptionsLoading}
+                      mode="capture"
                     />
                   </div>
                   <label className="full-width">
-                    รายละเอียดปัญหา
-                    <TextArea
-                      value={description}
-                      maxLength={20000}
-                      rows={4}
-                      onValueChange={(nextValue) => setDescription(nextValue)}
-                      placeholder="อธิบายปัญหาและข้อมูลเพิ่มเติม..."
-                    />
+                    บันทึกแทนเพื่อนในทีม (ไม่บังคับ)
+                    <SelectControl
+                      value={createdFor}
+                      onValueChange={setCreatedFor}
+                      disabled={preview || members.length === 0}
+                    >
+                      <option value="">ไม่ใช่ — ฉันเป็นผู้รับเรื่องเอง</option>
+                      {members.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </SelectControl>
                   </label>
                 </div>
               </details>
-              <details className="capture-accordion" open>
+              <details className="capture-accordion">
                 <summary>
                   <ImagePlus size={15} />
                   <strong>ไฟล์แนบหลักฐาน</strong>
-                  <span>ไม่บังคับ</span>
+                  <span>
+                    {files.length
+                      ? `เลือกแล้ว ${files.length} ไฟล์`
+                      : "ไม่บังคับ · กด Ctrl+V วางภาพหน้าจอได้ทั้งหน้า"}
+                  </span>
                   <ChevronDown size={15} />
                 </summary>
                 <div className="capture-attachments">
@@ -870,7 +890,9 @@ export function CaptureScreen() {
             {complete ? (
               <>
                 <CheckCircle2 size={14} />
-                ข้อมูลครบแล้ว กดสร้างเคสได้
+                {similarPending
+                  ? "ข้อมูลครบแล้ว · มีเคสคล้ายกัน ถ้าไม่ใช่เรื่องเดียวกันกดสร้างเคสได้เลย"
+                  : "ข้อมูลครบแล้ว กดสร้างเคสได้"}
               </>
             ) : (
               <>
@@ -893,7 +915,7 @@ export function CaptureScreen() {
                 saving ||
                 optionsLoading ||
                 !complete ||
-                similarBlocked ||
+                (similarBlocked && !similarPending) ||
                 !(session?.can_open_cases ?? session?.can_create_cases)
               }
             >

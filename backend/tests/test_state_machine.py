@@ -9,6 +9,11 @@ def test_draft_to_new_success():
     data = {"contact_id": 1, "subject": "Issue", "channel": "Web"}
     assert validate_status_transition(TicketStatus.DRAFT, TicketStatus.NEW, "User", data) is True
 
+def test_draft_to_new_with_organization_only():
+    """CAP-01: "ลูกค้า/ผู้แจ้ง" is one field, same rule as direct creation."""
+    data = {"organization_id": 1, "subject": "Issue", "channel": "phone"}
+    assert validate_status_transition(TicketStatus.DRAFT, TicketStatus.NEW, "User", data) is True
+
 def test_draft_to_new_missing_fields():
     with pytest.raises(HTTPException) as exc:
         validate_status_transition(TicketStatus.DRAFT, TicketStatus.NEW, "User", {})

@@ -144,6 +144,8 @@ export function CategoryFields({
   preview = false,
   readOnly = false,
   onLoading,
+  mode = "case",
+  showResolution = true,
 }: {
   productId: number | null;
   organizationId?: number | null;
@@ -153,7 +155,12 @@ export function CategoryFields({
   preview?: boolean;
   readOnly?: boolean;
   onLoading?: (loading: boolean) => void;
+  /** capture: the create form only asks what is known when the customer reports (no root cause/fix, no tags). */
+  mode?: "capture" | "case";
+  /** Root cause and fix belong to the end of the case; hide them while it is still a draft or new. */
+  showResolution?: boolean;
 }) {
+  const resolutionVisible = mode !== "capture" && showResolution;
   const [resource, setResource] = useState<{
     key: string;
     options: Options | null;
@@ -350,6 +357,7 @@ export function CategoryFields({
         </p>
       )}
       {!preview &&
+        resolutionVisible &&
         masters &&
         (!masters.causes.length || !masters.solutions.length) && (
           <p className="field-hint">
@@ -425,6 +433,7 @@ export function CategoryFields({
             })
           }
         />
+        {(override || value.severity_overridden_reason) && (
         <label>
           เหตุผลที่เลือกต่างจากที่ระบบเสนอ{override && " *"}
           <Input
@@ -438,6 +447,12 @@ export function CategoryFields({
             disabled={preview}
           />
         </label>
+        )}
+      </div>
+      {resolutionVisible && (
+      <>
+      <h4 className="category-subheading">ผลการแก้ไข (กรอกตอนบันทึกว่าแก้ไขเสร็จ)</h4>
+      <div className="category-grid">
         {field(
           "root_cause_code_id",
           "รหัสสาเหตุ",
@@ -479,6 +494,10 @@ export function CategoryFields({
           />
         </label>
       </div>
+      </>
+      )}
+      {mode !== "capture" && (
+      <>
       <div className="tag-editor">
         <label>
           แท็กอิสระ
@@ -531,6 +550,8 @@ export function CategoryFields({
           </button>
         ))}
       </div>
+      </>
+      )}
       {error && (
         <p role="alert" className="form-error">
           {error}{" "}

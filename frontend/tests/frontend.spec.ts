@@ -208,11 +208,11 @@ test("live: HttpOnly login, real case creation, manual draft edit and logout", a
   await expect(page.getByText(draftName, { exact: true })).toBeVisible();
   const draftItem = page.locator(".draft-item").filter({ hasText: draftName });
   await draftItem
-    .getByRole("button", { name: "เติมข้อมูลต่อ", exact: true })
+    .getByRole("button", { name: "แก้ด่วน", exact: true })
     .click();
   await draftItem.getByLabel("หัวข้อเคส", { exact: true }).fill(editedName);
   await draftItem
-    .getByRole("button", { name: "บันทึกช่องนี้", exact: true })
+    .getByRole("button", { name: "บันทึก", exact: true })
     .click();
   await expect(page.getByText(editedName, { exact: true })).toBeVisible();
   const updated = await (

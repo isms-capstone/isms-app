@@ -6,23 +6,23 @@
 body {
   font-family: var(--font-family-th), var(--font-family-en), sans-serif;
 }
-/* A pale blue navigation surface complements GetX's blue controls. */
+/* A deep blue navigation surface so the sidebar reads clearly apart from the page. */
 .sidebar {
-  --sidebar-surface: #edf4ff;
-  --sidebar-text: #243b60;
-  --sidebar-muted: #536b8c;
-  --sidebar-selected: #d9e8ff;
-  --sidebar-border: #cfddf0;
+  --sidebar-surface: #0d2f6e;
+  --sidebar-text: #e6eefc;
+  --sidebar-muted: #a9bddd;
+  --sidebar-selected: #1d4fb8;
+  --sidebar-border: #234684;
   background: var(--sidebar-surface);
   color: var(--sidebar-text);
   border-right: 1px solid var(--sidebar-border);
 }
 .sidebar .brand {
-  background: #e5efff;
+  background: #0a2759;
   border-color: var(--sidebar-border);
 }
 .sidebar .brand-link {
-  color: #18345a;
+  color: #ffffff;
 }
 .sidebar .nav-item {
   color: var(--sidebar-text);
@@ -35,34 +35,34 @@ body {
   color: var(--sidebar-muted);
 }
 .sidebar .nav-item:hover:not(:disabled) {
-  background: #e0ecff;
+  background: #17408f;
 }
 .sidebar .nav-item.active,
 .sidebar .nav-item[aria-current="page"] {
-  color: #084bbd;
+  color: #ffffff;
   background: var(--sidebar-selected);
-  box-shadow: inset 3px 0 0 #0b60ff;
+  box-shadow: inset 3px 0 0 #8fb4ff;
 }
 .sidebar .nav-item.active svg {
-  color: #0b60ff;
+  color: #ffffff;
 }
 .sidebar .nav-item:disabled {
   color: var(--sidebar-muted);
   opacity: 0.65;
 }
 .sidebar .nav-count {
-  background: #dce7f7;
+  background: rgb(255 255 255 / 0.14);
   color: var(--sidebar-text);
 }
 .sidebar .nav-item.active .nav-count {
-  background: #c2d8ff;
-  color: #084bbd;
+  background: #ffffff;
+  color: #1d4fb8;
 }
 .sidebar nav {
-  scrollbar-color: #829bc0 transparent;
+  scrollbar-color: #4a6aa3 transparent;
 }
 .sidebar :is(a, button):focus-visible {
-  outline: 2px solid #0b60ff;
+  outline: 2px solid #8fb4ff;
   outline-offset: 2px;
 }
 .top-bar {
@@ -263,13 +263,13 @@ label > .company-select,
 }
 .sidebar .sidebar-account {
   color: var(--sidebar-text);
-  background: #e5efff;
+  background: #0a2759;
   border-top: 1px solid var(--sidebar-border);
 }
 .sidebar .avatar-outline {
   color: var(--sidebar-text);
   background: transparent;
-  border-color: #829bc0;
+  border-color: #6f8dc4;
 }
 
 /* One typography scale for controls with the same operational role. */

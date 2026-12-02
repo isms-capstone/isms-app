@@ -62,26 +62,8 @@ export function CustomerHistory({ id }: { id: number }) {
     return () => controller.abort();
   }, [id, product, status, session]);
 
-  return (
-    <AppShell title="ประวัติเคสลูกค้า">
-      <div className="page-heading customer-detail-heading">
-        <div>
-          <Link className="customer-back-link" href="/customers">
-            <ArrowLeft size={16} aria-hidden /> กลับไปที่ลูกค้า
-          </Link>
-          <h1>{customer?.name ?? "ประวัติเคสลูกค้า"}</h1>
-        </div>
-      </div>
-      <div className="customer-detail-sections">
-        {session && (
-          <CustomerProfile
-            organizationId={id}
-            canEdit={Boolean(session.can_edit_customers)}
-            onContactsChanged={() => setContactsVersion((n) => n + 1)}
-          />
-        )}
-        <PortalContacts key={contactsVersion} organizationId={id} />
-        <section className="surface detail-card customer-history-card">
+  const history = (
+    <section className="surface detail-card customer-history-card">
           <h2>ประวัติเคสของลูกค้า</h2>
           <div className="detail-grid mb-4">
             <label>
@@ -153,6 +135,28 @@ export function CustomerHistory({ id }: { id: number }) {
             </div>
           )}
         </section>
+  );
+
+  return (
+    <AppShell title="ประวัติเคสลูกค้า">
+      <div className="page-heading customer-detail-heading">
+        <div>
+          <Link className="customer-back-link" href="/customers">
+            <ArrowLeft size={16} aria-hidden /> กลับไปที่ลูกค้า
+          </Link>
+          <h1>{customer?.name ?? "ประวัติเคสลูกค้า"}</h1>
+        </div>
+      </div>
+      <div className="customer-detail-sections">
+        {session && (
+          <CustomerProfile
+            organizationId={id}
+            canEdit={Boolean(session.can_edit_customers)}
+            onContactsChanged={() => setContactsVersion((n) => n + 1)}
+            history={history}
+            extras={<PortalContacts key={contactsVersion} organizationId={id} />}
+          />
+        )}
       </div>
     </AppShell>
   );

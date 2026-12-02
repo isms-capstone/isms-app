@@ -52,7 +52,8 @@ type Props = {
   instanceId: number | null;
   ticketId?: number;
   autoSearch?: boolean;
-  onState?: (feedbackId: number | null, blocked: boolean) => void;
+  /** pendingId: feedback row awaiting a choice; callers may record "new" for it when the user just presses create. */
+  onState?: (feedbackId: number | null, blocked: boolean, pendingId?: number | null) => void;
   onReuse?: (values: ReuseValues) => void;
   onApplied?: () => void;
   /** SRS 7.3: the reporter's problem came back within 14 days — reopen instead of a new case. */
@@ -225,7 +226,11 @@ export function SimilarityPanel(props: Props) {
         });
         if (controller.signal.aborted) return;
         setResult(data);
-        callbacks.current.onState?.(null, Boolean(data.decision_required));
+        callbacks.current.onState?.(
+          null,
+          Boolean(data.decision_required),
+          data.decision_required ? data.feedback_id : null,
+        );
       } catch {
         if (!controller.signal.aborted)
           callbacks.current.onState?.(null, false);
@@ -408,14 +413,14 @@ export function SimilarityPanel(props: Props) {
         >
           <legend>
             {result.decision_required
-              ? "กรุณาเลือกแนวทางก่อนบันทึกเคส"
+              ? "เป็นเรื่องเดียวกับเคสด้านบนไหม? ถ้าไม่ใช่ กดสร้างเคสได้เลย"
               : "เลือกแนวทาง (ถ้าต้องการ)"}
           </legend>
           {(
             [
-              ["reuse", "ใช้วิธีแก้เดิม"],
-              ["link", "ผูกกับรายการเดิม"],
-              ["new", "เปิดสอบสวนใหม่"],
+              ["new", "ไม่ใช่เรื่องเดียวกัน — สร้างเป็นเคสใหม่"],
+              ["link", "เรื่องเดียวกัน — ผูกกับเคสที่เลือก"],
+              ["reuse", "เคยแก้แล้ว — ใช้วิธีแก้ของเคสที่เลือก"],
             ] as const
           ).map(([key, label]) => (
             <label key={key}>
