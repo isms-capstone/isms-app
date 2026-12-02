@@ -3,7 +3,7 @@ import { SelectControl, TextArea } from "@/components/ui/company-fields";
 import { useEffect, useState } from "react";
 import { api, findCaseByNumber } from "@/lib/api";
 import { SIM_MIN_QUERY } from "@/components/cases/similarity-panel";
-import { statusNames, type Ticket } from "@/lib/types";
+import { channelNames, statusNames, type Ticket } from "@/lib/types";
 
 const ACTION_LABELS: Record<string, string> = {
   NEW: "ส่งเป็นเคสใหม่",
@@ -100,8 +100,8 @@ export function LifecycleActions({
   const problemTypes = (activeCatalog?.problem_types ?? []).filter((row) =>
     modules.some((module) => module.id === row.module_id),
   );
-  const moduleName = (id: number) => modules.find((row) => row.id === id)?.name;
-  const canResolve = Boolean(instance && problemTypes.some((row) => row.id === Number(values.category_id)));
+  const typeNames = [...new Set(problemTypes.map((row) => row.name))];
+  const canResolve = Boolean(instance);
   const needsInstance =
     target === "RESOLVED" &&
     !options.instances.some(
@@ -111,14 +111,16 @@ export function LifecycleActions({
   const canManageSystems = Boolean(
     ticket.organization_id && session?.can_edit_customers,
   );
+  // BR-05: the customer must have heard back before a case counts as resolved.
+  const needsReply = target === "RESOLVED" && options?.has_customer_reply === false;
   const missingForResolve =
     target === "RESOLVED"
       ? [
           !instance && "ระบบที่ลูกค้าใช้งาน",
-          !problemTypes.some((row) => row.id === Number(values.category_id)) && "ประเภทปัญหา",
           !values.root_cause_detail?.trim() && "สาเหตุของปัญหา",
           !values.resolution_detail?.trim() && "วิธีแก้ปัญหา",
-          options?.has_customer_reply === false && "ข้อความถึงลูกค้าอย่างน้อย 1 ครั้ง",
+          needsReply && !values.reply_body?.trim() && "ข้อความแจ้งลูกค้า",
+          needsReply && !values.reply_channel && "ช่องทางที่แจ้งลูกค้า",
         ].filter(Boolean)
       : [];
   function choice(field: string, label: string, rows: Choice[], required = true) {
@@ -167,13 +169,23 @@ export function LifecycleActions({
     setError("");
     setMessage("");
     const body: Record<string, string | number> = { status: target };
+    const formOnly = ["master_ticket_no", "problem_text", "reply_body", "reply_channel"];
     Object.entries(values).forEach(([key, value]) => {
-      if (value && key !== "master_ticket_no")
+      if (value && !formOnly.includes(key))
         body[key] = key.endsWith("_id") ? Number(value) : value;
     });
     try {
       if (target === "DUPLICATE")
         body.master_ticket_id = await findCaseByNumber(values.master_ticket_no || "");
+      if (needsReply)
+        await api(`/tickets/${ticket.id}/worklogs`, {
+          method: "POST",
+          body: JSON.stringify({
+            kind: "public_reply",
+            body: values.reply_body.trim(),
+            channel: values.reply_channel,
+          }),
+        });
       const send = () =>
         api<Ticket>(`/tickets/${ticket.id}/status`, {
           method: "PATCH",
@@ -245,12 +257,14 @@ export function LifecycleActions({
                   ? String(ticket.product_instance_id) : "",
                 module_id: ticket.module_id ? String(ticket.module_id) : "",
                 category_id: ticket.category_id ? String(ticket.category_id) : "",
+                problem_text: ticket.labels?.category ?? "",
                 root_cause_code_id: options.causes.some((cause) => cause.id === ticket.root_cause_code_id)
                   ? String(ticket.root_cause_code_id) : "",
                 root_cause_detail: ticket.root_cause_detail ?? "",
                 resolution_code_id: options.solutions.some((solution) => solution.id === ticket.resolution_code_id)
                   ? String(ticket.resolution_code_id) : "",
                 resolution_detail: ticket.resolution_detail ?? "",
+                reply_channel: ticket.channel && ticket.channel in channelNames ? ticket.channel : "",
               } : {});
               setChangingSystem(false);
               setError("");
@@ -342,32 +356,41 @@ export function LifecycleActions({
               {values.product_instance_id && !activeCatalog && (
                 <p className="field-hint">กำลังโหลดประเภทปัญหาของระบบนี้…</p>
               )}
-              {activeCatalog && (
+              {values.product_instance_id && (
                 <label>
-                  ประเภทปัญหา <span className="required">*</span>
-                  <SelectControl
-                    required
-                    value={values.category_id || ""}
-                    onValueChange={(next) => {
-                      const row = problemTypes.find((item) => item.id === Number(next));
+                  ประเภทปัญหา (ไม่บังคับ)
+                  <Input
+                    aria-label="ประเภทปัญหา"
+                    list="resolve-problem-types"
+                    maxLength={64}
+                    placeholder="เลือกจากรายการ หรือพิมพ์เอง เช่น ล็อกอินไม่ได้"
+                    value={values.problem_text || ""}
+                    onChange={(text) => {
+                      const match = problemTypes.find(
+                        (row) => row.name.trim().toLowerCase() === text.trim().toLowerCase(),
+                      );
+                      // A listed type is stored as the category; anything else
+                      // becomes a tag (CAT-05) for admins to turn into a type.
                       setValues((current) => ({
                         ...current,
-                        category_id: next,
-                        module_id: row ? String(row.module_id) : "",
+                        problem_text: text,
+                        category_id: match ? String(match.id) : "",
+                        module_id: match ? String(match.module_id) : "",
+                        problem_tag: match ? "" : text.trim(),
                       }));
                     }}
-                  >
-                    <option value="">เลือกประเภทปัญหา</option>
-                    {problemTypes.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name} ({moduleName(row.module_id)})
-                      </option>
+                  />
+                  <datalist id="resolve-problem-types">
+                    {typeNames.map((name) => (
+                      <option key={name} value={name} />
                     ))}
-                  </SelectControl>
+                  </datalist>
+                  <small className="field-hint">
+                    {values.problem_tag
+                      ? "ไม่ตรงกับรายการ จะบันทึกเป็นแท็กให้ผู้ดูแลพิจารณาเพิ่มเป็นประเภทใหม่"
+                      : "ใช้จัดกลุ่มในรายงาน ถ้าไม่มีอันที่ตรงก็เว้นว่างหรือพิมพ์เองได้"}
+                  </small>
                 </label>
-              )}
-              {activeCatalog && !problemTypes.length && (
-                <p>ตรวจว่าระบบนี้มีโมดูลและประเภทปัญหาที่เปิดใช้งานใน Master Data</p>
               )}
               <label>
                 <span>สาเหตุของปัญหา <span className="required">*</span></span>
@@ -393,6 +416,46 @@ export function LifecycleActions({
                   }
                 />
               </label>
+              {needsReply && (
+                <fieldset className="lifecycle-reply">
+                  <legend>
+                    แจ้งลูกค้าว่าแก้แล้ว <span className="required">*</span>
+                  </legend>
+                  <p className="field-hint">
+                    เคสนี้ยังไม่เคยมีข้อความถึงลูกค้า ต้องแจ้งลูกค้าก่อนจึงจะบันทึกว่าแก้เสร็จได้
+                    ข้อความนี้จะลงในบันทึกการทำงานของเคสด้วย
+                  </p>
+                  <label>
+                    ช่องทางที่แจ้งลูกค้า
+                    <SelectControl
+                      required
+                      value={values.reply_channel || ""}
+                      onValueChange={(next) =>
+                        setValues((current) => ({ ...current, reply_channel: next }))
+                      }
+                    >
+                      <option value="">เลือกช่องทาง</option>
+                      {Object.entries(channelNames).map(([key, name]) => (
+                        <option key={key} value={key}>
+                          {name}
+                        </option>
+                      ))}
+                    </SelectControl>
+                  </label>
+                  <label>
+                    ข้อความที่แจ้งลูกค้า
+                    <TextArea
+                      required
+                      maxLength={20000}
+                      placeholder="เช่น แก้ไขเรียบร้อยแล้ว ลองใช้งานอีกครั้งได้เลยครับ"
+                      value={values.reply_body || ""}
+                      onValueChange={(next) =>
+                        setValues((current) => ({ ...current, reply_body: next }))
+                      }
+                    />
+                  </label>
+                </fieldset>
+              )}
               <details className="lifecycle-optional">
                 <summary>จัดกลุ่มสาเหตุ/วิธีแก้สำหรับรายงาน (ไม่บังคับ)</summary>
                 {choice("root_cause_code_id", "กลุ่มสาเหตุ", options.causes, false)}
@@ -455,8 +518,8 @@ export function LifecycleActions({
             </label>
           )}
           {missingForResolve.length > 0 && (
-            <p className="field-hint" role="status">
-              ยังขาด: {missingForResolve.join(", ")}
+            <p className="form-error" role="status">
+              กดยืนยันได้เมื่อกรอกครบ · ยังขาด: {missingForResolve.join(", ")}
             </p>
           )}
           <div className="lifecycle-buttons">
@@ -477,11 +540,6 @@ export function LifecycleActions({
         </p>
       )}
       {message && <p role="status">{message}</p>}
-      {options.actions.includes("DUPLICATE") && (
-        <p className="field-hint">
-          เป็นเรื่องเดียวกับเคสอื่น? รวมเป็นเคสซ้ำได้ที่กล่อง “เคสที่เชื่อมโยง”
-        </p>
-      )}
     </section>
   );
 }

@@ -237,25 +237,28 @@ test("ESC-02..05 real browser sends Tier 2 to 1 to 0 and returns all the way bef
   await expect
     .poll(async () => (await caseBy(page, "ESC-AUDIT-CHAIN")).status)
     .toBe("IN_PROGRESS");
-  // BR-05: the customer must hear back before the case can be resolved, and
-  // that first reply is the first response time (SRS 7.2).
-  const composer = page.locator(".worklog-panel .worklog-composer");
-  await composer.getByRole("button", { name: "ข้อความถึงลูกค้า", exact: true }).click();
-  await composer.getByLabel("ช่องทางที่ส่งจริง *", { exact: true }).selectOption("phone");
-  await composer.getByLabel("ข้อความ *", { exact: true }).fill("แก้ไขแล้ว ลองใช้งานอีกครั้งได้เลยครับ");
-  await composer.getByRole("button", { name: "บันทึกข้อความ", exact: true }).click();
-  await expect(page.locator(".timeline-event.public_reply")).toContainText("แก้ไขแล้ว");
   await page
     .locator(".lifecycle-panel")
     .getByRole("button", { name: "แก้ปัญหาเสร็จแล้ว", exact: true })
     .click();
-  // The system chosen at capture is shown, not asked again; cause and fix are typed.
-  await expect(page.locator(".lifecycle-panel .lifecycle-fixed")).toBeVisible();
+  // BR-05: no message to the customer yet, so the form asks for one and the
+  // confirm button explains why it is disabled.
+  const form = page.locator(".lifecycle-panel .lifecycle-form");
+  await expect(form).toContainText("ยังขาด: สาเหตุของปัญหา, วิธีแก้ปัญหา, ข้อความแจ้งลูกค้า");
   await chooseOption(
     page,
-    page.locator(".lifecycle-panel").getByRole("combobox", { name: "ประเภทปัญหา", exact: true }),
-    { label: "QA ESC issue (QA ESC module)" },
+    form.getByRole("combobox", { name: "ช่องทางที่แจ้งลูกค้า", exact: true }),
+    { label: "โทรศัพท์" },
   );
+  await form.getByLabel("ข้อความที่แจ้งลูกค้า", { exact: true }).fill("แก้ไขแล้ว ลองใช้งานอีกครั้งได้เลยครับ");
+  // The system chosen at capture is shown, not asked again; cause and fix are typed.
+  await expect(page.locator(".lifecycle-panel .lifecycle-fixed")).toBeVisible();
+  // No listed type fits: the agent's own words are kept as a tag (CAT-05).
+  await page
+    .locator(".lifecycle-panel")
+    .getByLabel("ประเภทปัญหา", { exact: true })
+    .fill("ล็อกอินไม่ได้");
+  await expect(page.locator(".lifecycle-panel")).toContainText("บันทึกเป็นแท็ก");
   await page.getByLabel(/^สาเหตุของปัญหา/).fill("cache ของเบราว์เซอร์เก็บ token เก่า");
   await page
     .getByLabel(/^วิธีแก้ปัญหา/)
@@ -267,6 +270,11 @@ test("ESC-02..05 real browser sends Tier 2 to 1 to 0 and returns all the way bef
   await expect
     .poll(async () => (await caseBy(page, "ESC-AUDIT-CHAIN")).status)
     .toBe("RESOLVED");
+  await expect(page.locator(".timeline-event.public_reply")).toContainText("แก้ไขแล้ว");
+  const categorization = await (
+    await page.request.get(`/api/backend/tickets/${original.id}/categorization`)
+  ).json();
+  expect(categorization.tags).toContain("ล็อกอินไม่ได้");
   saved = await routing(page, original.id);
   expect(
     saved.intervals.every((i: { exited_at: string | null }) => i.exited_at),

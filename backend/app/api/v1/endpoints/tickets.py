@@ -1,4 +1,5 @@
 """Minimal case capture; lifecycle transitions belong to the lifecycle tasks."""
+import unicodedata
 from app.core.labels import field_label, model_label
 from datetime import datetime, timedelta, timezone
 import os
@@ -78,6 +79,8 @@ class TicketStatusUpdatePayload(BaseModel):
     root_cause_detail: str | None = Field(default=None, max_length=20000)
     resolution_code_id: int | None = None
     resolution_detail: str | None = Field(default=None, max_length=20000)
+    # CAT-05: the agent's own words when no listed problem type fits.
+    problem_tag: str | None = Field(default=None, max_length=64)
     product_instance_id: int | None = None
     reopen_reason: str | None = None
     master_ticket_id: int | None = None
@@ -661,7 +664,14 @@ def update_ticket_status(ticket_id: int, payload: TicketStatusUpdatePayload,
     ticket = editable_ticket(db, ticket_id, user)
     from app.services.lifecycle import transition
     was_draft = ticket.status == "DRAFT"
-    transition(db, ticket, payload.model_dump(exclude_unset=True), user)
+    changes = payload.model_dump(exclude_unset=True)
+    tag = unicodedata.normalize('NFC', changes.pop('problem_tag', None) or '').strip().casefold()
+    transition(db, ticket, changes, user)
+    if tag and ticket.status == 'RESOLVED':
+        from app.services.categorization import record_categories, snapshot
+        before = snapshot(db, ticket)
+        if tag not in before['tags']:
+            record_categories(db, ticket, user, before['tags'] + [tag], before)
     if was_draft and ticket.status == "NEW":
         ticket.ticket_no = next_ticket_number(db, datetime.now(timezone.utc).replace(tzinfo=None))
     return commit_edit(db, ticket)

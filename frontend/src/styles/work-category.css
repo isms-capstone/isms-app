@@ -41,3 +41,5 @@
 .lifecycle-fixed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .lifecycle-optional > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .lifecycle-optional[open] { display: grid; gap: 12px; }
+.lifecycle-reply { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+.lifecycle-reply legend { padding: 0 6px; font-weight: 600; }

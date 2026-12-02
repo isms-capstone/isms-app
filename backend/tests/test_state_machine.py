@@ -73,6 +73,12 @@ def test_resolved_with_typed_cause_and_fix_only():
             "resolution_detail": "Cleared cache and re-logged in"}
     assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
 
+def test_resolved_without_a_listed_problem_type():
+    """A problem type that fits is optional; cause and fix are what matter."""
+    data = {"product_instance_id": 4, "root_cause_detail": "Old browser",
+            "resolution_detail": "Updated browser"}
+    assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
+
 def test_resolved_requires_a_cause():
     data = {"category_id": 1, "product_instance_id": 4, "resolution_detail": "Fixed"}
     with pytest.raises(HTTPException) as exc:
