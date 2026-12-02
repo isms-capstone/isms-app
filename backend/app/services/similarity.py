@@ -32,9 +32,8 @@ EXCLUDED_STATUSES = ("DRAFT", "DUPLICATE", "CANCELLED")
 MIN_QUERY_CHARS = 10  # SIM-01
 MIN_COVERAGE = 0.2  # ต้องมีคำค้นตรงอย่างน้อย 20% ถึงจะแสดง
 CANDIDATE_POOL = 50
-# SIM-01 says 10 characters, but Thai counts tone and vowel marks as characters,
-# so short real phrases ("สอบไม่ได้" = 9) never searched. 6 keeps noise low.
-MIN_QUERY_LENGTH = int(os.getenv("SIM_MIN_QUERY_LENGTH", "6"))
+# SIM-01: search starts at 10 characters.
+MIN_QUERY_LENGTH = int(os.getenv("SIM_MIN_QUERY_LENGTH", str(MIN_QUERY_CHARS)))
 DECISION_THRESHOLD = int(os.getenv("SIM_DECISION_THRESHOLD", "60"))
 SEARCH_TIMEOUT = 1.5
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="similarity")

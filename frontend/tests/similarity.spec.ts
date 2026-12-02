@@ -110,7 +110,7 @@ test("SIM debounce and required decision persist with the new case", async ({
 }) => {
   const state = await setup(page);
   const subject = page.getByLabel("หัวข้อ *", { exact: true });
-  await subject.fill("12345");
+  await subject.fill("123456789");
   await page.waitForTimeout(600);
   expect(state.searches).toHaveLength(0);
   await subject.fill("Login error 12345");
