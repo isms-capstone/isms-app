@@ -163,6 +163,21 @@ def test_draft_and_minimal_new(capture):
     assert client.delete(f"/api/v1/tickets/{record['id']}").status_code == 405
 
 
+def test_typed_reporter_matches_or_adds_contact(capture):
+    """CAP-01: the agent types the reporter's name instead of searching for it."""
+    client, _, _, data, _ = capture
+    org = data['organization_id']
+    known = client.post('/api/v1/tickets', json={'organization_id': org, 'reporter_name': ' teacher ',
+                                                 'subject': 'Login', 'channel': 'phone'})
+    assert known.status_code == 201, known.text
+    assert known.json()['contact_id'] == data['contact_id']
+    new = client.post('/api/v1/tickets', json={'organization_id': org, 'reporter_name': 'นิสิต สมใจ',
+                                               'subject': 'Upload', 'channel': 'phone'}).json()
+    assert new['contact_id'] not in (None, data['contact_id'])
+    contacts = client.get('/api/v1/customers/contacts', params={'organization_id': org}).json()
+    assert 'นิสิต สมใจ' in [row['name'] for row in contacts]
+
+
 def test_scoped_references(capture):
     client, _, _, data, other = capture
     body = dict(data, subject='Login', channel='phone')

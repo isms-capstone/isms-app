@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models.similarity_feedback import SimilarityFeedback
-from app.services.similarity import search_with_deadline, DECISION_THRESHOLD
+from app.services.similarity import search_with_deadline, DECISION_THRESHOLD, MIN_QUERY_LENGTH
 from app.services.similarity_decisions import feedback_for_user, validate_choice, attach_choice
 
 from app.api.deps import RoleChecker, get_current_user
@@ -75,8 +75,9 @@ class TicketStatusUpdatePayload(BaseModel):
     category_id: int | None = None
     module_id: int | None = Field(default=None, ge=1)
     root_cause_code_id: int | None = None
+    root_cause_detail: str | None = Field(default=None, max_length=20000)
     resolution_code_id: int | None = None
-    resolution_detail: str | None = None
+    resolution_detail: str | None = Field(default=None, max_length=20000)
     product_instance_id: int | None = None
     reopen_reason: str | None = None
     master_ticket_id: int | None = None
@@ -141,6 +142,7 @@ def capture_values(body: TicketCreate, db: Session, validate_reported=True, allo
     values.pop('created_for_user_id', None)
     values.pop('tags', None)
     values.pop('capture_seconds', None)
+    values.pop('reporter_name', None)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     reported = body.reported_at.astimezone(timezone.utc).replace(tzinfo=None) if body.reported_at else now
     if validate_reported and (reported > now or reported < now - timedelta(days=7)):
@@ -215,8 +217,28 @@ def ticket_history(ticket_id: int, db: Session = Depends(get_db),
              'owner_name': names.get((r.details or {}).get('owner_id'))}
             for r in rows]
 
+def resolve_reporter(db: Session, organization_id: int, name: str) -> int:
+    """Find the organisation's contact with this name, or add one."""
+    wanted = " ".join(name.split())
+    contact = db.scalar(select(Contact).where(
+        Contact.organization_id == organization_id,
+        func.lower(Contact.name) == wanted.lower()).order_by(Contact.is_active.desc(), Contact.id).limit(1))
+    if contact is None:
+        contact = Contact(organization_id=organization_id, name=wanted, is_active=True)
+        db.add(contact)
+        db.flush()
+    elif not contact.is_active:
+        contact.is_active = True
+    return contact.id
+
+
 @router.post('/tickets', response_model=TicketOut, status_code=201)
 def create_ticket(body: TicketCreate, db: Session = Depends(get_db), user: User = Depends(require_open_case)):
+    if body.contact_id is None and body.organization_id and (body.reporter_name or "").strip():
+        active_record(db, Organization, body.organization_id)
+        body = body.model_copy(update={
+            "contact_id": resolve_reporter(db, body.organization_id, body.reporter_name.strip()),
+            "reporter_name": None})
     values, complete, now = capture_values(body, db)
     query = f'{body.subject or ""} {body.description or ""}'.strip()
     feedback = None
@@ -226,7 +248,7 @@ def create_ticket(body: TicketCreate, db: Session = Depends(get_db), user: User 
                 or feedback.product_instance_id != body.product_instance_id):
             raise HTTPException(409, 'ข้อมูลเคสเปลี่ยนไป กรุณาค้นหาเคสที่คล้ายกันอีกครั้ง')
         validate_choice(db, feedback, feedback.decision, feedback.chosen_ticket_id)
-    elif complete and len(query) >= 10:
+    elif complete and len(query) >= MIN_QUERY_LENGTH:
         # Enforce even when a caller bypasses the UI. Search failure remains fail-open.
         items = search_with_deadline(db.get_bind(), q=query,
             organization_id=values['organization_id'], product_instance_id=body.product_instance_id)
@@ -403,7 +425,7 @@ def edit_draft_field(ticket_id: int, body: DraftFieldUpdate, db: Session = Depen
     data = {
     field: getattr(ticket, field)
     for field in TicketCreate.model_fields
-    if field not in ('save_as_draft', 'created_for_user_id', 'tags', 'similarity_feedback_id', 'capture_seconds')
+    if field not in ('save_as_draft', 'created_for_user_id', 'tags', 'similarity_feedback_id', 'capture_seconds', 'reporter_name')
 }
     data['reported_at'] = ticket.reported_at.replace(tzinfo=timezone.utc)
     data['save_as_draft'] = True
@@ -471,7 +493,7 @@ def edit_ticket_details(
     data = {
         field: getattr(ticket, field)
         for field in TicketCreate.model_fields
-        if field not in ('save_as_draft', 'created_for_user_id', 'tags', 'similarity_feedback_id', 'capture_seconds')
+        if field not in ('save_as_draft', 'created_for_user_id', 'tags', 'similarity_feedback_id', 'capture_seconds', 'reporter_name')
     }
 
     data.update({
@@ -725,7 +747,7 @@ def team_members(db: Session = Depends(get_db), user: User = Depends(require_cap
 
 @router.get("/tickets/similar")
 def search_similar_tickets(
-    q: str = Query(..., min_length=10, max_length=20256),
+    q: str = Query(..., min_length=1, max_length=20256),
     organization_id: int | None = Query(default=None, ge=1),
     product_instance_id: int | None = Query(default=None, ge=1),
     ticket_id: int | None = Query(default=None, ge=1),
@@ -742,10 +764,11 @@ def search_similar_tickets(
     # ตรวจสอบความยาวข้อความหลังตัดช่องว่าง
     query = q.strip()
 
-    if len(query) < 10:
+    from app.services.similarity import MIN_QUERY_LENGTH
+    if len(query) < MIN_QUERY_LENGTH:
         raise HTTPException(
             status_code=422,
-            detail="พิมพ์อย่างน้อย 10 ตัวอักษรเพื่อค้นหาเคสที่คล้ายกัน",
+            detail=f"พิมพ์อย่างน้อย {MIN_QUERY_LENGTH} ตัวอักษรเพื่อค้นหาเคสที่คล้ายกัน",
         )
 
     if ticket_id is not None:

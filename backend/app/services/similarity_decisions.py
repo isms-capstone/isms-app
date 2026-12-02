@@ -71,10 +71,10 @@ def attach_choice(db, feedback, ticket, user):
 
 def require_publish_decision(db, ticket):
     """Draft publication must not bypass the same guard as direct creation."""
-    from app.services.similarity import DECISION_THRESHOLD, search_with_deadline
+    from app.services.similarity import DECISION_THRESHOLD, MIN_QUERY_LENGTH, search_with_deadline
 
     query = f"{ticket.subject or ''} {ticket.description or ''}".strip()
-    if len(query) < 10:
+    if len(query) < MIN_QUERY_LENGTH:
         return
     existing = db.scalar(
         select(SimilarityFeedback)

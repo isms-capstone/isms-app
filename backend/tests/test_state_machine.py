@@ -66,6 +66,19 @@ def test_in_progress_to_resolved_success():
     }
     assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
 
+def test_resolved_with_typed_cause_and_fix_only():
+    """CAT-04: cause and fix typed by the agent; standard codes are optional."""
+    data = {"category_id": 1, "product_instance_id": 4,
+            "root_cause_detail": "Browser cache kept an old token",
+            "resolution_detail": "Cleared cache and re-logged in"}
+    assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
+
+def test_resolved_requires_a_cause():
+    data = {"category_id": 1, "product_instance_id": 4, "resolution_detail": "Fixed"}
+    with pytest.raises(HTTPException) as exc:
+        validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data)
+    assert "สาเหตุของปัญหา" in exc.value.detail
+
 def test_in_progress_to_resolved_missing_fields():
     with pytest.raises(HTTPException) as exc:
         validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", {})

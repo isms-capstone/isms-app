@@ -276,7 +276,6 @@ def routing_state(db, ticket, user):
             "assign": active
             and service.lead_for(db, user, service.route_team(db, ticket)),
             "self_assign": active
-            and ticket.status == "NEW"
             and ticket.assignee_id is None
             and any(
                 row["id"] == user.id and row["default_tier"] == ticket.current_tier
@@ -285,6 +284,16 @@ def routing_state(db, ticket, user):
             "respond": active and authorized and ticket.status in {"NEW", "REOPENED"},
         },
         return_event_id=latest.id if latest else None,
+        return_to=(
+            {
+                "tier": latest.from_tier,
+                "name": (lambda u: (u.full_name or u.username) if u else None)(
+                    service.return_target(db, ticket, latest)
+                ),
+            }
+            if latest
+            else None
+        ),
     )
     return state
 

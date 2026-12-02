@@ -180,9 +180,11 @@ test("live: HttpOnly login, real case creation, manual draft edit and logout", a
   const org = await organization.json();
   await page.getByRole("link", { name: "สร้างเคส", exact: true }).click();
   await page
-    .getByRole("combobox", { name: "ลูกค้า / ผู้แจ้ง *" })
+    .getByRole("combobox", { name: "ลูกค้า (สถาบัน / บุคคล) *" })
     .fill(orgName);
   await page.getByRole("option", { name: new RegExp(orgName) }).click();
+  // CAP-01: the reporter is typed, not searched.
+  await page.getByLabel("ชื่อผู้แจ้ง", { exact: true }).fill("นิสิต ทดสอบ");
   await page
     .getByLabel("หัวข้อ *", { exact: true })
     .fill("ตรวจการสร้างเคส Next.js");
@@ -194,6 +196,7 @@ test("live: HttpOnly login, real case creation, manual draft edit and logout", a
     await page.request.get(`/api/backend/tickets/${id}`)
   ).json();
   expect(saved.organization_id).toBe(org.id);
+  expect(saved.contact_id).not.toBeNull();
   expect(saved.status).toBe("NEW");
   expect(saved.channel).toBe("phone");
   const draftName = `Draft frontend QA ${Date.now()}`;

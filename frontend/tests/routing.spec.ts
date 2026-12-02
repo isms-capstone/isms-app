@@ -32,7 +32,7 @@ test("ESC handoff, return, self-assign, bulk handover and admin policy", async (
   await expect(
     panel.getByRole("heading", { name: "การส่งต่อเคส", exact: true }),
   ).toBeVisible();
-  await panel.getByRole("button", { name: "ส่งต่อ Tier", exact: true }).click();
+  await panel.getByRole("button", { name: "ส่งต่อ / มอบหมาย", exact: true }).click();
   await expect(
     panel.getByRole("button", { name: "ยืนยันส่งงาน", exact: true }),
   ).toBeDisabled();
@@ -69,15 +69,15 @@ test("ESC handoff, return, self-assign, bulk handover and admin policy", async (
   expect(saved.assignee_id).not.toBe(original.assignee_id);
   await login(page, "qa-specialist", baseURL!);
   await page.reload();
-  await panel.getByRole("button", { name: "ส่งคืนเคส", exact: true }).click();
+  await panel.getByRole("button", { name: "ส่งงานกลับ", exact: true }).click();
   await panel
-    .getByLabel("เหตุผล / คำแนะนำในการส่งคืน *", { exact: true })
+    .getByLabel("ผลการตรวจ / สิ่งที่แก้แล้ว และสิ่งที่ต้องทำต่อ *", { exact: true })
     .fill("ล้าง cache และตรวจสอบการเชื่อมต่ออีกครั้ง");
   await panel
     .getByRole("button", { name: "ยืนยันส่งงาน", exact: true })
     .click();
   await expect(panel.locator(".routing-ownership dd").nth(1)).toHaveText(
-    "qa-agent",
+    /^qa-agentTier 2/,
   );
   saved = await (
     await page.request.get(`/api/backend/tickets/${original.id}`)

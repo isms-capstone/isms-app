@@ -159,8 +159,12 @@ def validate_status_transition(
             )
 
     if "resolution_fields_required" in conditions:
-        required_fields = ["category_id", "root_cause_code_id", "resolution_code_id", "product_instance_id", "resolution_detail"]
+        # CAT-04: cause and fix are written in the agent's own words; the standard
+        # codes are optional grouping for reports. A cause code alone still counts.
+        required_fields = ["category_id", "product_instance_id", "resolution_detail"]
         missing = [f for f in required_fields if not str(ticket_data.get(f) or "").strip()]
+        if not any(str(ticket_data.get(f) or "").strip() for f in ("root_cause_detail", "root_cause_code_id")):
+            missing.insert(1, "root_cause_detail")
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

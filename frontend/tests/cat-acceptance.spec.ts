@@ -196,7 +196,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/cases/new");
     await page
-      .getByRole("combobox", { name: "ลูกค้า / ผู้แจ้ง *" })
+      .getByRole("combobox", { name: "ลูกค้า (สถาบัน / บุคคล) *" })
       .fill(f.key);
     await page
       .getByRole("option", { name: new RegExp(f.key) })
@@ -410,7 +410,7 @@ test("CAT capture explains missing customer product configuration", async ({
       { exact: true },
     ),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: "ลูกค้า / ผู้แจ้ง *" }).fill(name);
+  await page.getByRole("combobox", { name: "ลูกค้า (สถาบัน / บุคคล) *" }).fill(name);
   await page
     .getByRole("option", { name: new RegExp(name) })
     .first()

@@ -8,6 +8,9 @@ import { useSession } from "@/components/providers/session-provider";
 import { SelectControl, TextArea } from "@/components/ui/company-fields";
 import { Button, Input } from "@/components/ui/primitives";
 
+/** Same minimum as the API (SIM_MIN_QUERY_LENGTH): Thai marks count as characters. */
+export const SIM_MIN_QUERY = 6;
+
 export type ReuseValues = {
   product_instance_id: number;
   module_id: number | null;
@@ -202,7 +205,7 @@ export function SimilarityPanel(props: Props) {
     setNotice("");
     setLoading(false);
     callbacks.current.onState?.(null, false);
-    if ((!autoSearch && retry === 0) || query.length < 10) return;
+    if ((!autoSearch && retry === 0) || query.length < SIM_MIN_QUERY) return;
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
     // Prevent submitting stale results during debounce, with a fixed 1.5s request deadline.
@@ -335,8 +338,8 @@ export function SimilarityPanel(props: Props) {
         </Button>
       </div>
       {loading && <p role="status">กำลังค้นหาเคสที่คล้ายกัน...</p>}
-      {query.length < 10 && (
-        <p>กรอกหัวข้อหรือรายละเอียดอย่างน้อย 10 ตัวอักษร</p>
+      {query.length < SIM_MIN_QUERY && (
+        <p>พิมพ์หัวข้อสั้น ๆ ก็พอ ระบบจะหาเคสที่คล้ายกันให้</p>
       )}
       {result?.available && result.items.length === 0 && (
         <p>ยังไม่พบเคสที่คล้ายกัน</p>

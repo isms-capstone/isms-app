@@ -105,6 +105,7 @@ function suggestedSeverityText(impact: string, examWindow: boolean | null | unde
 export function CaptureScreen() {
   const { session, preview, href } = useSession();
   const router = useRouter();
+  const [reporter, setReporter] = useState(preview ? previewContext.contact?.name ?? "" : "");
   const [context, setContext] = useState<SelectionContext | null>(
       preview ? previewContext : null,
     ),
@@ -232,6 +233,7 @@ export function CaptureScreen() {
   }, [draftKey]);
   function restoreDraft(value: CaptureSnapshot) {
     setContext(value.context);
+    setReporter(value.context?.contact?.name ?? "");
     setSubject(value.subject || "");
     setChannel(value.channel || "");
     setDescription(value.description || "");
@@ -272,6 +274,7 @@ export function CaptureScreen() {
   const onError = useCallback((value: string) => setError(value), []);
   const chooseContext = useCallback((value: SelectionContext | null) => {
     setContext(value);
+    setReporter(value?.contact?.name ?? "");
     setSimilarFeedbackId(null);
     setExisting([]);
     setInstance(value?.instances.length === 1 ? value.instances[0].id : null);
@@ -340,7 +343,15 @@ export function CaptureScreen() {
               description,
               channel: channel || null,
               organization_id: context?.organization.id || null,
-              contact_id: context?.contact?.id || null,
+              // CAP-01: the reporter is typed; the API links or adds the contact.
+              contact_id:
+                context?.contact && reporter.trim() === context.contact.name
+                  ? context.contact.id
+                  : null,
+              reporter_name:
+                context?.contact && reporter.trim() === context.contact.name
+                  ? null
+                  : reporter.trim() || null,
               product_instance_id: instance,
               department_id: department ? Number(department) : null,
               course_or_exam_id: course ? Number(course) : null,
@@ -478,6 +489,8 @@ export function CaptureScreen() {
                   value={context}
                   onChange={chooseContext}
                   onError={onError}
+                  reporterName={reporter}
+                  onReporterNameChange={setReporter}
                 />
               )}
               <label className="subject-field" htmlFor="case-subject">
@@ -830,7 +843,7 @@ export function CaptureScreen() {
                 <dt>ผู้แจ้ง</dt>
                 <dd>
                   <UserRound size={14} />
-                  {context?.contact?.name || "ยังไม่ระบุ"}
+                  {reporter.trim() || context?.contact?.name || "ยังไม่ระบุ"}
                 </dd>
                 <dt>ช่องทาง</dt>
                 <dd>

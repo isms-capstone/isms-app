@@ -377,3 +377,6 @@
   align-items: flex-start;
   gap: 10px;
 }
+
+.routing-who-tier { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.lifecycle-developer-hint { border-left: 3px solid var(--brand); padding-left: 10px; }

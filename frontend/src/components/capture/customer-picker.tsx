@@ -11,11 +11,17 @@ export function CustomerPicker({
   value,
   onChange,
   onError,
+  reporterName,
+  onReporterNameChange,
 }: {
   value: SelectionContext | null;
   onChange: (value: SelectionContext | null) => void;
   onError: (message: string) => void;
+  /** When given, the reporter is typed freely (CAP-01) instead of picked. */
+  reporterName?: string;
+  onReporterNameChange?: (name: string) => void;
 }) {
+  const typedReporter = onReporterNameChange !== undefined;
   const [query, setQuery] = useState(""),
     [choices, setChoices] = useState<CustomerChoice[]>([]),
     [open, setOpen] = useState(false),
@@ -82,11 +88,13 @@ export function CustomerPicker({
     setOpen(false);
     try {
       const context = await api<SelectionContext>(
-        `/customers/organizations/${choice.organization.id}/selection-context${choice.contact ? `?contact_id=${choice.contact.id}` : ""}`,
+        `/customers/organizations/${choice.organization.id}/selection-context${choice.contact && !typedReporter ? `?contact_id=${choice.contact.id}` : ""}`,
         { signal: controller.signal },
       );
       if (!controller.signal.aborted) {
         onChange(context);
+        // Found by a person's name: keep that name as the reporter.
+        if (typedReporter && choice.contact) onReporterNameChange(choice.contact.name);
         setQuery("");
       }
     } catch (e) {
@@ -97,7 +105,8 @@ export function CustomerPicker({
   return (
     <div className="customer-picker">
       <label htmlFor="customer-search">
-        ลูกค้า / ผู้แจ้ง <span className="required">*</span>
+        {typedReporter ? "ลูกค้า (สถาบัน / บุคคล)" : "ลูกค้า / ผู้แจ้ง"}{" "}
+        <span className="required">*</span>
       </label>
       <div className="customer-picker-row">
         <div className="combobox-wrap" hidden={Boolean(value)}>
@@ -114,7 +123,11 @@ export function CustomerPicker({
               aria-activedescendant={
                 open && active >= 0 ? `customer-option-${active}` : undefined
               }
-              placeholder="ค้นหาลูกค้าหรือผู้แจ้ง..."
+              placeholder={
+                typedReporter
+                  ? "พิมพ์ชื่อสถาบันหรือลูกค้า แล้วเลือกจากรายการ"
+                  : "ค้นหาลูกค้าหรือผู้แจ้ง..."
+              }
               onBlur={() => setTimeout(() => setOpen(false), 150)}
               onChange={(value) => {
                 selectionRef.current?.abort();
@@ -179,7 +192,9 @@ export function CustomerPicker({
             </span>
             <span>
               <strong>{value.organization.name}</strong>
-              <small>{value.contact?.name || "องค์กรลูกค้า"}</small>
+              {!typedReporter && (
+                <small>{value.contact?.name || "องค์กรลูกค้า"}</small>
+              )}
             </span>
             <Button
               variant="secondary"
@@ -194,7 +209,25 @@ export function CustomerPicker({
           </div>
         )}
       </div>
-      {value && contacts.length > 0 && (
+      {value && typedReporter && (
+        <label className="customer-contact-picker">
+          ชื่อผู้แจ้ง
+          <Input
+            aria-label="ชื่อผู้แจ้ง"
+            list="reporter-names"
+            maxLength={255}
+            placeholder="พิมพ์ชื่อคนที่แจ้ง เช่น อ.สมชาย หรือ นิสิต สมใจ (ไม่บังคับ)"
+            value={reporterName ?? ""}
+            onChange={onReporterNameChange}
+          />
+          <datalist id="reporter-names">
+            {contacts.map((row) => (
+              <option key={row.id} value={row.name} />
+            ))}
+          </datalist>
+        </label>
+      )}
+      {value && !typedReporter && contacts.length > 0 && (
         <label className="customer-contact-picker">
           ผู้แจ้ง
           <SelectControl
