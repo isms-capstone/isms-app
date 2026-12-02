@@ -1,5 +1,4 @@
 """Self-service portal (POR-07..10): sign-in link, visibility, intake, notices."""
-from datetime import timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -7,29 +6,28 @@ from sqlalchemy import select
 
 from app.api.deps import get_current_user
 from app.core.security import create_access_token
-from app.db.models.portal import PortalMagicLink, PortalOutbox
+from app.db.models.portal import PortalOutbox
 from app.db.models.sla import SlaClock
 from app.db.models.ticket import Ticket
 from app.services import portal_access
 from test_tickets import capture  # noqa: F401
+from portal_auth_fixture import directory  # noqa: F401
+
+@pytest.fixture
+def auth_capture(directory):
+    return directory["capture"]
 
 BASE = "/api/v1/portal"
 
 
 def sign_in(client, email):
-    sent = client.post(f"{BASE}/magic-link", json={"email": email})
-    assert sent.status_code == 202, sent.text
-    link = sent.json()["dev_links"][0]
-    token = link.split("token=", 1)[1]
-    session = client.post(f"{BASE}/magic-link/verify", json={"token": token})
-    assert session.status_code == 200, session.text
-    # A link works only once.
-    assert client.post(f"{BASE}/magic-link/verify", json={"token": token}).status_code == 401
-    return {"X-Portal-Session": session.json()["session"]}, token
+    result=client.post(f"{BASE}/login",json={"product":"geta","username":email,"password":"test-only-password"})
+    assert result.status_code==200,result.text
+    return {"X-Portal-Session":result.json()["session"]}, None
 
 
-def test_portal_sign_in_visibility_intake_and_replies(capture):
-    client, _, factory, data, _ = capture
+def test_portal_sign_in_visibility_intake_and_replies(auth_capture):
+    client, _, factory, data, _ = auth_capture
     org, contact_id = data["organization_id"], data["contact_id"]
     assert client.post(f"/api/v1/customers/contacts/{contact_id}/channels",
                        json={"channel_type": "email", "value": "teacher@example.org"}).status_code == 201
@@ -38,12 +36,12 @@ def test_portal_sign_in_visibility_intake_and_replies(capture):
                        json={"channel_type": "email", "value": "coord@example.org"}).status_code == 201
 
     # Unknown addresses get the same answer and no link (no customer enumeration).
-    unknown = client.post(f"{BASE}/magic-link", json={"email": "nobody@example.org"})
-    assert unknown.status_code == 202 and unknown.json()["dev_links"] == []
+    unknown = client.post(f"{BASE}/login", json={"product":"geta","username":"nobody@example.org","password":"test-only-password"})
+    assert unknown.status_code == 401
 
     teacher, _ = sign_in(client, "teacher@example.org")
     with factory() as db:
-        assert db.scalar(select(PortalOutbox.id).where(PortalOutbox.recipient == "teacher@example.org"))
+        assert db.scalar(select(PortalOutbox.id)) is None
     me = client.get(f"{BASE}/me", headers=teacher).json()
     assert me["scope"] == "own" and me["systems"][0]["id"] == data["product_instance_id"]
 
@@ -82,8 +80,8 @@ def test_portal_sign_in_visibility_intake_and_replies(capture):
     assert other_system.status_code == 422
 
 
-def test_portal_sessions_are_not_staff_tokens(capture):
-    client, _, factory, data, _ = capture
+def test_portal_sessions_are_not_staff_tokens(auth_capture):
+    client, _, factory, data, _ = auth_capture
     with factory() as db:
         staff = create_access_token("someone")
         with pytest.raises(HTTPException):
@@ -96,20 +94,14 @@ def test_portal_sessions_are_not_staff_tokens(capture):
     assert client.get(f"{BASE}/me", headers={"X-Portal-Session": "garbage"}).status_code == 401
 
 
-def test_expired_link_is_rejected(capture):
-    client, _, factory, data, _ = capture
-    client.post(f"/api/v1/customers/contacts/{data['contact_id']}/channels",
-                json={"channel_type": "email", "value": "late@example.org"})
-    token = client.post(f"{BASE}/magic-link", json={"email": "late@example.org"}).json()["dev_links"][0].split("token=")[1]
-    with factory() as db:
-        row = db.scalar(select(PortalMagicLink).where(PortalMagicLink.email == "late@example.org"))
-        row.expires_at = row.created_at - timedelta(minutes=1)
-        db.commit()
-    assert client.post(f"{BASE}/magic-link/verify", json={"token": token}).status_code == 401
+def test_email_login_is_disabled(auth_capture):
+    client, *_ = auth_capture
+    assert client.post(f"{BASE}/magic-link",json={"email":"late@example.org"}).status_code==410
+    assert client.post(f"{BASE}/magic-link/verify",json={"token":"old-link"}).status_code==410
 
 
-def test_status_notice_follows_master_incident(capture):
-    client, _, _, data, _ = capture
+def test_status_notice_follows_master_incident(auth_capture):
+    client, _, _, data, _ = auth_capture
     master = client.post("/api/v1/tickets", json=dict(data, subject="ExamPlus down", channel="phone")).json()
     notice = client.post(f"{BASE}/announcements", json={
         "title": "ExamPlus เข้าระบบไม่ได้", "message": "ทีมกำลังแก้ไข", "ticket_no": master["ticket_no"]})
@@ -121,8 +113,8 @@ def test_status_notice_follows_master_incident(capture):
     assert client.get(f"{BASE}/announcements").json() == []
 
 
-def test_worker_delivers_replies_and_sign_in_links(capture, monkeypatch):
-    client, _, factory, data, _ = capture
+def test_worker_delivers_reply_notifications(auth_capture, monkeypatch):
+    client, _, factory, data, _ = auth_capture
     from app.services import portal_mail
 
     client.post(f"/api/v1/customers/contacts/{data['contact_id']}/channels",
@@ -147,7 +139,7 @@ def test_worker_delivers_replies_and_sign_in_links(capture, monkeypatch):
     monkeypatch.setenv("POR_SMTP_FROM", "support@example.org")
     monkeypatch.setattr(portal_mail.smtplib, "SMTP", FakeSMTP)
     with factory() as db:
-        assert portal_mail.deliver_replies(db) == 2
+        assert portal_mail.deliver_replies(db) == 1
         assert portal_mail.deliver_replies(db) == 0  # queues are empty afterwards
     reply = next(item for item in sent if isinstance(item, tuple) and number in item[1])
     assert f"/portal/cases/{number}" in reply[2] and "Done" not in reply[2]  # no reply body in e-mail

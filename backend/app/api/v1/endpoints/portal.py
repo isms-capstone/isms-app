@@ -109,6 +109,7 @@ def session_from_grant(token: str = Form(...), db=Depends(get_db)):
     portal_intake.lock_organization(db, claims.organization_id)
     contact = portal_intake.resolve_product_identity(
         db, claims.organization_id, claims.iss, claims.sub, claims.name, claims.email)
+    contact._portal_sso_product_id = db.get(ProductInstance, claims.instance_id).product_id
     db.commit()
     return portal_access.session_response(contact)
 

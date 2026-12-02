@@ -30,7 +30,9 @@ const CHOICE_LABELS: Record<string, string> = {
   channel: "ช่องทาง",
   ...statusNames,
   ...channelNames,
-  ...Object.fromEntries(Object.entries(severityNames).map(([id, name]) => [id, `${id} ${name}`])),
+  ...Object.fromEntries(
+    Object.entries(severityNames).map(([id, name]) => [id, `${id} ${name}`]),
+  ),
 };
 
 export function MasterDataScreen({ section }: { section: string }) {
@@ -103,7 +105,7 @@ export function MasterDataCollection({
   const users = section === "users";
   const title = (row: Row) => {
     const text = String(row[config.titleKey ?? "name"]);
-    return config.path.endsWith("/roles") ? ROLE_NAMES[text] ?? text : text;
+    return config.path.endsWith("/roles") ? (ROLE_NAMES[text] ?? text) : text;
   };
 
   useEffect(() => {
@@ -300,8 +302,12 @@ export function MasterDataCollection({
 
   const referenceFields = config.fields.filter((field) => field.source);
   const referenceName = (key: string, source: string, row: Row) => {
-    const name = data?.references[source]?.find((item) => item.id === row[key])?.name;
-    return key === "role_id" && name ? ROLE_NAMES[String(name)] ?? name : name;
+    const name = data?.references[source]?.find(
+      (item) => item.id === row[key],
+    )?.name;
+    return key === "role_id" && name
+      ? (ROLE_NAMES[String(name)] ?? name)
+      : name;
   };
   // Automation rules store a field key and a raw value; show both by name.
   const conditionValue = (row: Row) => {
@@ -309,7 +315,11 @@ export function MasterDataCollection({
     const option = field?.sourceBy?.[String(row.condition_field)];
     const value = String(row.condition_value ?? "");
     if (option?.source)
-      return data?.references[option.source]?.find((item) => String(item.id) === value)?.name ?? value;
+      return (
+        data?.references[option.source]?.find(
+          (item) => String(item.id) === value,
+        )?.name ?? value
+      );
     return CHOICE_LABELS[value] ?? value;
   };
   const needle = query.trim().toLowerCase();
@@ -429,7 +439,12 @@ export function MasterDataCollection({
                       onValueChange={(value) => change(field.key, value)}
                       required={!field.optional}
                       maxLength={field.max}
-                      rows={3}
+                      rows={field.key === "description" ? 1 : 3}
+                      className={
+                        field.key === "description"
+                          ? "master-data-description"
+                          : undefined
+                      }
                       disabled={busy}
                     />
                   ) : (

@@ -4,17 +4,16 @@ Customer routes read the session from the X-Portal-Session header, which the
 Next.js server copies from an HttpOnly cookie; browsers never see the token.
 Staff routes (announcements, contact visibility) use the normal staff login.
 """
-import os
+import json
 from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, SecretStr, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import RoleChecker
-from app.core.config import settings
 from app.core.labels import status_label
 from app.db.models.customer import Contact, Organization
 from app.db.models.master_data import Product
@@ -24,7 +23,9 @@ from app.db.models.ticket import OPEN_STATUSES, Ticket
 from app.db.models.ticket_history import TicketStatusHistory
 from app.db.models.work_category import TicketWorklog
 from app.db.session import get_db
-from app.services import portal_access, portal_intake
+from starlette.concurrency import run_in_threadpool
+
+from app.services import portal_access, portal_directory, portal_intake
 from app.services.external_communication import external_replies
 
 router = APIRouter(prefix="/portal", tags=["Self-service portal"])
@@ -49,27 +50,59 @@ def product_names(db, instance_ids):
 
 # ---------------------------------------------------------------- sign-in
 
-class LinkRequest(BaseModel):
+class ProductLogin(BaseModel):
+    product: str = Field(min_length=1, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
+    username: str = Field(min_length=1, max_length=255)
+    password: SecretStr = Field(min_length=1, max_length=1024)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def trim_username(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+@router.get("/login-products")
+def login_products(db: Session = Depends(get_db)):
+    return {"products": portal_directory.public_products(db), "demo_enabled": portal_directory.demo_enabled()}
+
+
+@router.post("/login")
+async def product_login(request: Request, db: Session = Depends(get_db)):
+    # Manual validation prevents FastAPI validation errors echoing a raw password.
+    try:
+        raw = await request.body()
+        if len(raw) > 8192:
+            raise HTTPException(413, "ข้อมูลเข้าสู่ระบบยาวเกินไป")
+        body = ProductLogin.model_validate(json.loads(raw))
+    except (ValueError, ValidationError):
+        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์และกรอกชื่อผู้ใช้กับรหัสผ่านให้ถูกต้อง") from None
+    return await run_in_threadpool(portal_access.password_login, db, body.product, body.username, body.password.get_secret_value())
+
+
+class DemoLogin(BaseModel):
+    product: str = Field(min_length=1, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
     email: EmailStr
 
 
-class LinkRedeem(BaseModel):
-    token: str = Field(min_length=20, max_length=200)
+@router.post("/demo-login")
+async def demo_login(request: Request, db: Session = Depends(get_db)):
+    if not portal_directory.demo_enabled():
+        raise HTTPException(404, "ไม่พบช่องทางนี้")
+    try:
+        raw = await request.body()
+        if len(raw) > 2048:
+            raise HTTPException(413, "ข้อมูลยาวเกินไป")
+        body = DemoLogin.model_validate(json.loads(raw))
+    except (ValueError, ValidationError):
+        raise HTTPException(422, "กรุณาเลือกผลิตภัณฑ์และกรอกอีเมลให้ถูกต้อง") from None
+    return await run_in_threadpool(portal_access.demo_login, db, body.product, str(body.email))
 
 
-@router.post("/magic-link", status_code=202)
-def request_link(body: LinkRequest, db: Session = Depends(get_db)):
-    links = portal_access.request_magic_links(db, str(body.email))
-    response = {"message": "หากอีเมลนี้อยู่ในระบบ เราได้ส่งลิงก์เข้าสู่ระบบไปแล้ว ลิงก์ใช้ได้ 15 นาที"}
-    # Local development without SMTP: show the link so the flow can be tried end to end.
-    if settings.is_local and not os.getenv("POR_SMTP_HOST"):
-        response["dev_links"] = links
-    return response
-
-
+@router.post("/magic-link")
 @router.post("/magic-link/verify")
-def redeem_link(body: LinkRedeem, db: Session = Depends(get_db)):
-    return portal_access.session_response(portal_access.redeem_magic_link(db, body.token))
+@router.post("/product-magic-link")
+def removed_email_login():
+    raise HTTPException(410, "ช่องทางลิงก์อีเมลปิดแล้ว กรุณาเข้าสู่ระบบด้วยบัญชีผลิตภัณฑ์")
 
 
 # ---------------------------------------------------------------- customer
@@ -80,20 +113,39 @@ def me(contact: Contact = Depends(current_contact), db: Session = Depends(get_db
     systems = db.execute(select(ProductInstance.id, ProductInstance.name, Product.name)
                          .join(Product, Product.id == ProductInstance.product_id)
                          .where(ProductInstance.organization_id == contact.organization_id,
-                                ProductInstance.is_active.is_(True), Product.is_active.is_(True))
+                                ProductInstance.is_active.is_(True), Product.is_active.is_(True),
+                                Product.id.in_(portal_access.product_ids(contact))
+                                if portal_access.product_ids(contact) is not None else True)
                          .order_by(Product.name, ProductInstance.name)).all()
+    products = {}
+    for row in systems:
+        instance = db.get(ProductInstance, row[0])
+        products[instance.product_id] = row[2]
+    product_name = next(iter(products.values())) if len(products) == 1 else None
     return {"name": contact.name, "organization": organization.name, "scope": contact.portal_scope,
+            "demo": bool(getattr(contact, "_portal_demo", False)),
+            "product": product_name,
+            "products": [{"id": key, "name": value} for key, value in products.items()],
             "systems": [{"id": row[0], "name": row[1], "product": row[2]} for row in systems]}
 
 
 @router.get("/me/cases")
-def my_cases(status: Literal["open", "closed", "all"] = "all", contact: Contact = Depends(current_contact),
+def my_cases(status: Literal["open", "resolved", "closed", "all"] = "all", product_id: int | None = None,
+             contact: Contact = Depends(current_contact),
              db: Session = Depends(get_db)):
     query = portal_access.visible_cases(contact)
+    if product_id is not None:
+        allowed = portal_access.product_ids(contact)
+        if allowed is not None and product_id not in allowed:
+            raise HTTPException(403, "คุณไม่มีสิทธิ์ใช้ผลิตภัณฑ์นี้")
+        query = query.where(Ticket.product_instance_id.in_(select(ProductInstance.id).where(
+            ProductInstance.product_id == product_id, ProductInstance.organization_id == contact.organization_id)))
     if status == "open":
         query = query.where(Ticket.status.in_(OPEN_STATUSES))
     elif status == "closed":
-        query = query.where(Ticket.status.not_in(OPEN_STATUSES))
+        query = query.where(Ticket.status.in_(("CLOSED", "DUPLICATE")))
+    elif status == "resolved":
+        query = query.where(Ticket.status == "RESOLVED")
     rows = db.scalars(query.order_by(Ticket.created_at.desc(), Ticket.id.desc()).limit(200)).all()
     names = product_names(db, {row.product_instance_id for row in rows if row.product_instance_id})
     reporters = {row.id: row.name for row in db.scalars(
@@ -139,10 +191,14 @@ def my_case(ticket_no: str, contact: Contact = Depends(current_contact), db: Ses
 def open_my_case(request: Request, subject: str = Form(...), description: str = Form(""),
                  product_instance_id: int = Form(...), screenshot: UploadFile | None = File(None),
                  contact: Contact = Depends(current_contact), db: Session = Depends(get_db)):
+    instance = db.get(ProductInstance, product_instance_id)
+    allowed = portal_access.product_ids(contact)
+    if allowed is not None and (not instance or instance.product_id not in allowed):
+        raise HTTPException(422, "กรุณาเลือกระบบของผลิตภัณฑ์ที่เข้าสู่ระบบอยู่")
     portal_intake.lock_organization(db, contact.organization_id)
     ticket = portal_intake.open_case(
         db, actor=portal_intake.intake_actor(db), contact=contact,
-        instance=db.get(ProductInstance, product_instance_id), subject=subject, description=description,
+        instance=instance, subject=subject, description=description,
         screenshot=screenshot, user_agent=request.headers.get("user-agent"), source="self_service")
     return {"ticket_no": ticket.ticket_no}
 

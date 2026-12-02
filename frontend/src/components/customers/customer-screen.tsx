@@ -48,7 +48,10 @@ export function CustomerScreen() {
           <p>ทะเบียนองค์กรลูกค้าและระบบที่ใช้งาน</p>
         </div>
         {!preview && session?.can_edit_customers && (
-          <Link href="/master-data/customer-systems" className="button button-secondary">
+          <Link
+            href="/master-data/customer-systems"
+            className="button button-secondary"
+          >
             จัดการองค์กรและระบบที่ใช้งาน
             <ArrowUpRight size={14} />
           </Link>
@@ -74,7 +77,7 @@ export function CustomerScreen() {
           <TableSkeleton />
         ) : (
           <>
-            <table className="customer-list">
+            <table className="customer-list customer-directory">
               <thead>
                 <tr>
                   <th>องค์กรลูกค้า</th>
@@ -84,7 +87,19 @@ export function CustomerScreen() {
               <tbody>
                 {filtered?.map((row) => (
                   <tr key={row.id}>
-                    <td>{preview ? row.name : <Link className="text-link" href={`/customers/${row.id}`}>{row.name}</Link>}</td>
+                    <td>
+                      {preview ? (
+                        row.name
+                      ) : (
+                        <Link
+                          className="customer-name-link"
+                          href={`/customers/${row.id}`}
+                        >
+                          <span>{row.name}</span>
+                          <ArrowUpRight size={15} aria-hidden />
+                        </Link>
+                      )}
+                    </td>
                     <td>
                       <span className="badge">
                         {row.is_active ? "Active" : "Inactive"}

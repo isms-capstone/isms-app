@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     # session length and the account recorded as creator of customer-opened cases.
     PORTAL_BASE_URL: str = "http://localhost:3100"
     PORTAL_SESSION_HOURS: int = 8
+    PORTAL_DEMO_ENABLED: bool = False
     PORTAL_INTAKE_USER_ID: int | None = None
 
     # Security

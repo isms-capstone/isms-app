@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base_class import Base
@@ -38,6 +38,18 @@ class PortalMagicLink(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    directory_contexts: Mapped[list | None] = mapped_column(JSON)
+    directory_key: Mapped[str | None] = mapped_column(String(50))
+    directory_login: Mapped[str | None] = mapped_column(String(255))
+    directory_subject: Mapped[str | None] = mapped_column(String(255))
+
+
+class PortalLoginThrottle(Base):
+    __tablename__ = "portal_login_throttle"
+
+    bucket_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    window: Mapped[int] = mapped_column(primary_key=True)
+    attempts: Mapped[int] = mapped_column(default=1)
 
 
 class PortalOutbox(Base):
