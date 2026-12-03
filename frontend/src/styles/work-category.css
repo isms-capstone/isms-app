@@ -35,3 +35,11 @@
 .popular-tags table { width: 100%; border-collapse: collapse; }
 .popular-tags th, .popular-tags td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .category-grid { grid-template-columns: minmax(0, 1fr); } .timeline-event-heading time { width: 100%; } .tag-editor .button { min-height: 44px; } }
+.category-subheading { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: var(--muted-foreground, #64748b); }
+
+/* Resolve form: system chosen at capture is shown, not asked again. */
+.lifecycle-fixed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.lifecycle-optional > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.lifecycle-optional[open] { display: grid; gap: 12px; }
+.lifecycle-reply { display: grid; gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+.lifecycle-reply legend { padding: 0 6px; font-weight: 600; }

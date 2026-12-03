@@ -8,6 +8,9 @@ import { useSession } from "@/components/providers/session-provider";
 import { SelectControl, TextArea } from "@/components/ui/company-fields";
 import { Button, Input } from "@/components/ui/primitives";
 
+/** SIM-01: same minimum as the API (SIM_MIN_QUERY_LENGTH). */
+export const SIM_MIN_QUERY = 10;
+
 export type ReuseValues = {
   product_instance_id: number;
   module_id: number | null;
@@ -52,7 +55,8 @@ type Props = {
   instanceId: number | null;
   ticketId?: number;
   autoSearch?: boolean;
-  onState?: (feedbackId: number | null, blocked: boolean) => void;
+  /** pendingId: feedback row awaiting a choice; callers may record "new" for it when the user just presses create. */
+  onState?: (feedbackId: number | null, blocked: boolean, pendingId?: number | null) => void;
   onReuse?: (values: ReuseValues) => void;
   onApplied?: () => void;
   /** SRS 7.3: the reporter's problem came back within 14 days — reopen instead of a new case. */
@@ -201,7 +205,7 @@ export function SimilarityPanel(props: Props) {
     setNotice("");
     setLoading(false);
     callbacks.current.onState?.(null, false);
-    if ((!autoSearch && retry === 0) || query.length < 10) return;
+    if ((!autoSearch && retry === 0) || query.length < SIM_MIN_QUERY) return;
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
     // Prevent submitting stale results during debounce, with a fixed 1.5s request deadline.
@@ -225,7 +229,11 @@ export function SimilarityPanel(props: Props) {
         });
         if (controller.signal.aborted) return;
         setResult(data);
-        callbacks.current.onState?.(null, Boolean(data.decision_required));
+        callbacks.current.onState?.(
+          null,
+          Boolean(data.decision_required),
+          data.decision_required ? data.feedback_id : null,
+        );
       } catch {
         if (!controller.signal.aborted)
           callbacks.current.onState?.(null, false);
@@ -330,8 +338,8 @@ export function SimilarityPanel(props: Props) {
         </Button>
       </div>
       {loading && <p role="status">กำลังค้นหาเคสที่คล้ายกัน...</p>}
-      {query.length < 10 && (
-        <p>กรอกหัวข้อหรือรายละเอียดอย่างน้อย 10 ตัวอักษร</p>
+      {query.length < SIM_MIN_QUERY && (
+        <p>กรอกหัวข้อหรือรายละเอียดอย่างน้อย {SIM_MIN_QUERY} ตัวอักษร ระบบจะหาเคสที่คล้ายกันให้</p>
       )}
       {result?.available && result.items.length === 0 && (
         <p>ยังไม่พบเคสที่คล้ายกัน</p>
@@ -408,14 +416,14 @@ export function SimilarityPanel(props: Props) {
         >
           <legend>
             {result.decision_required
-              ? "กรุณาเลือกแนวทางก่อนบันทึกเคส"
+              ? "เป็นเรื่องเดียวกับเคสด้านบนไหม? ถ้าไม่ใช่ กดสร้างเคสได้เลย"
               : "เลือกแนวทาง (ถ้าต้องการ)"}
           </legend>
           {(
             [
-              ["reuse", "ใช้วิธีแก้เดิม"],
-              ["link", "ผูกกับรายการเดิม"],
-              ["new", "เปิดสอบสวนใหม่"],
+              ["new", "ไม่ใช่เรื่องเดียวกัน — สร้างเป็นเคสใหม่"],
+              ["link", "เรื่องเดียวกัน — ผูกกับเคสที่เลือก"],
+              ["reuse", "เคยแก้แล้ว — ใช้วิธีแก้ของเคสที่เลือก"],
             ] as const
           ).map(([key, label]) => (
             <label key={key}>

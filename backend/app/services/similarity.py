@@ -32,6 +32,8 @@ EXCLUDED_STATUSES = ("DRAFT", "DUPLICATE", "CANCELLED")
 MIN_QUERY_CHARS = 10  # SIM-01
 MIN_COVERAGE = 0.2  # ต้องมีคำค้นตรงอย่างน้อย 20% ถึงจะแสดง
 CANDIDATE_POOL = 50
+# SIM-01: search starts at 10 characters.
+MIN_QUERY_LENGTH = int(os.getenv("SIM_MIN_QUERY_LENGTH", str(MIN_QUERY_CHARS)))
 DECISION_THRESHOLD = int(os.getenv("SIM_DECISION_THRESHOLD", "60"))
 SEARCH_TIMEOUT = 1.5
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="similarity")
@@ -164,6 +166,21 @@ def _hint(ticket: Ticket, assignee_name: str | None) -> str:
     return f"กำลังแก้อยู่โดย {assignee_name}" if assignee_name else "เปิดอยู่ ยังไม่มีผู้รับผิดชอบ"
 
 
+def _coverage(wanted: set[str], have: set[str]) -> float:
+    """Share of the query's words found in a case. Wording varies between
+    people ("ล็อกอิน" vs "ล็อกอินเข้า"), so a word that only partly overlaps a
+    word of the case counts half."""
+    total = 0.0
+    for word in wanted:
+        if word in have:
+            total += 1
+        elif len(word) >= 3 and any(
+            len(other) >= 3 and (word in other or other in word) for other in have
+        ):
+            total += 0.5
+    return total / len(wanted)
+
+
 def _ticket_results(
     db: Session,
     q: str,
@@ -203,26 +220,29 @@ def _ticket_results(
     for ticket in candidates:
         if ticket.id == exclude_ticket_id:
             continue
-        coverage = len(wanted & set((ticket.search_text or "").split())) / len(wanted)
+        coverage = _coverage(wanted, set((ticket.search_text or "").split()))
         if coverage < MIN_COVERAGE:
             continue
-        score = coverage
+        # The shown score is only how much of the wording matches, so an unrelated
+        # case of the same customer never looks "similar". Same customer/product
+        # only breaks ties in the ordering.
+        rank = coverage
         if organization_id and ticket.organization_id == organization_id:
-            score += 0.10  # ลูกค้าเดียวกัน
+            rank += 0.10  # ลูกค้าเดียวกัน
         if (
             query_product
             and product_of.get(ticket.product_instance_id) == query_product
         ):
-            score += 0.05  # ผลิตภัณฑ์เดียวกัน
-        scored.append((score, ticket))
-    scored.sort(key=lambda pair: (pair[0], pair[1].created_at), reverse=True)
-    top = scored[:limit]
+            rank += 0.05  # ผลิตภัณฑ์เดียวกัน
+        scored.append((rank, coverage, ticket))
+    scored.sort(key=lambda row: (row[0], row[2].created_at), reverse=True)
+    top = [(rank, coverage, t) for rank, coverage, t in scored[:limit]]
     if not top:
         return []
 
-    org_ids = {t.organization_id for _, t in top if t.organization_id}
-    user_ids = {t.assignee_id for _, t in top if t.assignee_id}
-    product_ids = {product_of.get(t.product_instance_id) for _, t in top} - {None}
+    org_ids = {t.organization_id for _, _, t in top if t.organization_id}
+    user_ids = {t.assignee_id for _, _, t in top if t.assignee_id}
+    product_ids = {product_of.get(t.product_instance_id) for _, _, t in top} - {None}
     orgs = {
         o.id: o.name
         for o in db.scalars(
@@ -242,14 +262,14 @@ def _ticket_results(
             select(
                 TicketStatusHistory.ticket_id, func.max(TicketStatusHistory.created_at)
             )
-            .where(TicketStatusHistory.ticket_id.in_([t.id for _, t in top]))
+            .where(TicketStatusHistory.ticket_id.in_([t.id for _, _, t in top]))
             .group_by(TicketStatusHistory.ticket_id)
         ).all()
     )
     for model in (TicketAudit, TicketWorklog):
         for tid, timestamp in db.execute(
             select(model.ticket_id, func.max(model.created_at))
-            .where(model.ticket_id.in_([t.id for _, t in top]))
+            .where(model.ticket_id.in_([t.id for _, _, t in top]))
             .group_by(model.ticket_id)
         ):
             latest[tid] = max(filter(None, [latest.get(tid), timestamp]))
@@ -262,8 +282,8 @@ def _ticket_results(
             "subject": t.subject,
             "status": t.status,
             "hint": _hint(t, users.get(t.assignee_id)),
-            "score": round(min(score, 1.0) * 100),
-            "_rank": score,
+            "score": round(min(coverage, 1.0) * 100),
+            "_rank": rank,
             "customer": orgs.get(t.organization_id, "ยังไม่ระบุลูกค้า"),
             "product": products.get(product_of.get(t.product_instance_id), "ยังไม่ระบุ"),
             "assignee": users.get(t.assignee_id),
@@ -295,7 +315,7 @@ def _ticket_results(
             "resolution_code_id": t.resolution_code_id,
             "resolution_detail": t.resolution_detail,
         }
-        for score, t in top
+        for rank, coverage, t in top
     ]
 
 

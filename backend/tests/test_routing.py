@@ -664,6 +664,29 @@ def test_nested_escalations_can_return_through_each_tier(routing):
         )
 
 
+def test_return_goes_to_tier_queue_when_sender_cannot_take_it(routing):
+    """ESC-05: finished work always has a way back, and someone can pick it up."""
+    r = routing
+    case = r.create()
+    assert handoff(r, case).status_code == 200
+    with r.factory() as db:
+        db.get(User, r.ids["owner"]).is_available = False
+        db.commit()
+    r.login("specialist")
+    current = state(r, case)
+    assert current["return_to"] == {"tier": 2, "name": None}
+    returned = post(r, case, "return", expected_version=current["version"],
+                    event_id=current["return_event_id"], reason="Fixed; please confirm with customer")
+    assert returned.status_code == 200, returned.text
+    assert returned.json()["tier"] == 2 and returned.json()["assignee"] is None
+    r.login("peer")
+    current = state(r, case)
+    assert current["permissions"]["self_assign"]
+    picked = post(r, case, "self-assign", expected_version=current["version"])
+    assert picked.status_code == 200, picked.text
+    assert picked.json()["assignee"]["id"] == r.ids["peer"]
+
+
 def test_bulk_recipient_options_follow_all_product_routes_not_source_team(routing):
     r = routing
     r.create()

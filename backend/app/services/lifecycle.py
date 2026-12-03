@@ -46,7 +46,8 @@ def transition(db, ticket, changes, user):
     target = changes['status']
     data = {name: getattr(ticket, name, None) for name in (
         'organization_id', 'contact_id', 'subject', 'channel', 'assignee_id',
-        'category_id', 'module_id', 'root_cause_code_id', 'resolution_code_id', 'resolution_detail',
+        'category_id', 'module_id', 'root_cause_code_id', 'root_cause_detail',
+        'resolution_code_id', 'resolution_detail',
         'product_instance_id', 'master_ticket_id', 'closed_at', 'resolved_at',
         'pending_external_reason', 'cancel_reason')}
     data.update({key: value for key, value in changes.items() if value is not None})

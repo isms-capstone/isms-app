@@ -120,11 +120,12 @@ test("SIM debounce and required decision persist with the new case", async ({
     page.getByText("Existing login issue", { exact: false }),
   ).toBeVisible();
   expect(state.searches).toHaveLength(1);
+  // The user may still pick explicitly; the create button never locks.
   await expect(
     page.getByRole("button", { name: "สร้างเคส", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await page
-    .getByRole("radio", { name: "เปิดสอบสวนใหม่", exact: true })
+    .getByRole("radio", { name: "ไม่ใช่เรื่องเดียวกัน — สร้างเป็นเคสใหม่", exact: true })
     .check();
   await page.getByRole("button", { name: "ยืนยันการเลือก" }).click();
   await expect(
@@ -137,6 +138,20 @@ test("SIM debounce and required decision persist with the new case", async ({
     decision: "new",
     chosen_ticket_id: null,
   });
+});
+
+test("pressing create without choosing records 'not the same issue'", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.getByLabel("หัวข้อ *", { exact: true }).fill("Login error 12345");
+  await expect(
+    page.getByText("Existing login issue", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "สร้างเคส", exact: true }).click();
+  await expect.poll(() => state.creates.length).toBe(1);
+  expect(state.decisions[0]).toMatchObject({ decision: "new", chosen_ticket_id: null });
+  expect(state.creates[0].similarity_feedback_id).toBe(7);
 });
 
 test("SIM times out silently after 1.5 seconds and releases case capture", async ({
@@ -161,7 +176,7 @@ test("SIM reuse fills editable fields and submits the edited solution", async ({
   await page.getByLabel("หัวข้อ *", { exact: true }).fill("Login error 12345");
   await page.getByRole("radio", { name: "เลือกเคสนี้" }).check();
   await page
-    .getByRole("radio", { name: "ใช้วิธีแก้เดิม", exact: true })
+    .getByRole("radio", { name: "เคยแก้แล้ว — ใช้วิธีแก้ของเคสที่เลือก", exact: true })
     .check();
   const panel = page.getByRole("region", { name: "เคสที่คล้ายกัน" });
   await panel.getByRole("combobox", { name: "โมดูล", exact: true }).click();

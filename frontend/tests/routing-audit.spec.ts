@@ -150,11 +150,8 @@ test("ESC-02..05 real browser sends Tier 2 to 1 to 0 and returns all the way bef
   await page.goto(`/cases/${original.id}`);
   async function handoff(tier: number, label: string) {
     await panel(page)
-      .getByRole("button", { name: "ส่งต่อ Tier", exact: true })
+      .getByRole("button", { name: "ส่งต่อ / มอบหมาย", exact: true })
       .click();
-    await panel(page)
-      .getByRole("combobox", { name: "Tier ปลายทาง", exact: true })
-      .selectOption(String(tier));
     await panel(page)
       .getByRole("combobox", { name: "ผู้รับงาน *", exact: true })
       .selectOption({ label });
@@ -200,13 +197,13 @@ test("ESC-02..05 real browser sends Tier 2 to 1 to 0 and returns all the way bef
   await shot(page, "esc-audit-developer");
   async function sendBack(tier: number) {
     await panel(page)
-      .getByRole("button", { name: "ส่งคืนเคส", exact: true })
+      .getByRole("button", { name: "ส่งงานกลับ", exact: true })
       .click();
     await expect(
       panel(page).getByRole("button", { name: "ยืนยันส่งงาน", exact: true }),
     ).toBeDisabled();
     await panel(page)
-      .getByLabel("เหตุผล / คำแนะนำในการส่งคืน *", { exact: true })
+      .getByLabel("ผลการตรวจ / สิ่งที่แก้แล้ว และสิ่งที่ต้องทำต่อ *", { exact: true })
       .fill("ตรวจแล้ว ส่งกลับให้ทดสอบและประสานลูกค้า");
     await panel(page)
       .getByRole("button", { name: "ยืนยันส่งงาน", exact: true })
@@ -234,41 +231,37 @@ test("ESC-02..05 real browser sends Tier 2 to 1 to 0 and returns all the way bef
   expect(
     state.intervals.filter((i: { exited_at: string | null }) => !i.exited_at),
   ).toHaveLength(1);
-  await page
-    .locator(".lifecycle-panel")
+  await panel(page)
     .getByRole("button", { name: "เริ่มดำเนินการ", exact: true })
-    .click();
-  await page
-    .locator(".lifecycle-panel")
-    .getByRole("button", { name: "ยืนยันเปลี่ยนสถานะ", exact: true })
     .click();
   await expect
     .poll(async () => (await caseBy(page, "ESC-AUDIT-CHAIN")).status)
     .toBe("IN_PROGRESS");
-  // BR-05: the customer must hear back before the case can be resolved, and
-  // that first reply is the first response time (SRS 7.2).
-  const composer = page.locator(".worklog-panel .worklog-composer");
-  await composer.getByRole("button", { name: "ข้อความถึงลูกค้า", exact: true }).click();
-  await composer.getByLabel("ช่องทางที่ส่งจริง *", { exact: true }).selectOption("phone");
-  await composer.getByLabel("ข้อความ *", { exact: true }).fill("แก้ไขแล้ว ลองใช้งานอีกครั้งได้เลยครับ");
-  await composer.getByRole("button", { name: "บันทึกข้อความ", exact: true }).click();
-  await expect(page.locator(".timeline-event.public_reply")).toContainText("แก้ไขแล้ว");
   await page
     .locator(".lifecycle-panel")
-    .getByRole("button", { name: "บันทึกว่าแก้ไขเสร็จ", exact: true })
+    .getByRole("button", { name: "แก้ปัญหาเสร็จแล้ว", exact: true })
     .click();
-  for (const [label, value] of [
-    ["ประเภทปัญหา", "QA ESC issue"],
-    ["สาเหตุปัญหา", "QA cause"],
-    ["วิธีแก้ไข", "QA solution"],
-  ])
-    await chooseOption(
-      page,
-      page.locator(".lifecycle-panel").getByRole("combobox", { name: label, exact: true }),
-      { label: value },
-    );
+  // BR-05: no message to the customer yet, so the form asks for one and the
+  // confirm button explains why it is disabled.
+  const form = page.locator(".lifecycle-panel .lifecycle-form");
+  await expect(form).toContainText("ยังขาด: สาเหตุของปัญหา, วิธีแก้ปัญหา, ข้อความแจ้งลูกค้า");
+  await chooseOption(
+    page,
+    form.getByRole("combobox", { name: "ช่องทางที่แจ้งลูกค้า", exact: true }),
+    { label: "โทรศัพท์" },
+  );
+  await form.getByLabel("ข้อความที่แจ้งลูกค้า", { exact: true }).fill("แก้ไขแล้ว ลองใช้งานอีกครั้งได้เลยครับ");
+  // The system chosen at capture is shown, not asked again; cause and fix are typed.
+  await expect(page.locator(".lifecycle-panel .lifecycle-fixed")).toBeVisible();
+  // No listed type fits: the agent's own words are kept as a tag (CAT-05).
   await page
-    .getByLabel(/^รายละเอียดการแก้ไข/)
+    .locator(".lifecycle-panel")
+    .getByLabel("ประเภทปัญหา", { exact: true })
+    .fill("ล็อกอินไม่ได้");
+  await expect(page.locator(".lifecycle-panel")).toContainText("บันทึกเป็นแท็ก");
+  await page.getByLabel(/^สาเหตุของปัญหา/).fill("cache ของเบราว์เซอร์เก็บ token เก่า");
+  await page
+    .getByLabel(/^วิธีแก้ปัญหา/)
     .fill("ทดสอบสำเร็จและยืนยันกับลูกค้าแล้ว");
   await page
     .locator(".lifecycle-panel")
@@ -277,6 +270,11 @@ test("ESC-02..05 real browser sends Tier 2 to 1 to 0 and returns all the way bef
   await expect
     .poll(async () => (await caseBy(page, "ESC-AUDIT-CHAIN")).status)
     .toBe("RESOLVED");
+  await expect(page.locator(".timeline-event.public_reply")).toContainText("แก้ไขแล้ว");
+  const categorization = await (
+    await page.request.get(`/api/backend/tickets/${original.id}/categorization`)
+  ).json();
+  expect(categorization.tags).toContain("ล็อกอินไม่ได้");
   saved = await routing(page, original.id);
   expect(
     saved.intervals.every((i: { exited_at: string | null }) => i.exited_at),
@@ -292,7 +290,7 @@ test("ESC-07 Admin assigns through form and a read-only user cannot route", asyn
   const ticket = await caseBy(page, "ESC-AUDIT-ASSIGN");
   await page.goto(`/cases/${ticket.id}`);
   await panel(page)
-    .getByRole("button", { name: "มอบหมายผู้รับผิดชอบ", exact: true })
+    .getByRole("button", { name: "ส่งต่อ / มอบหมาย", exact: true })
     .click();
   await panel(page)
     .getByRole("combobox", { name: "ผู้รับงาน *", exact: true })
@@ -326,7 +324,7 @@ test("ESC-06/08 production worker performs the real five-minute scheduled check 
     stalled = await caseBy(page, "ESC-AUDIT-STALLED");
   await page.goto(`/cases/${ack.id}`);
   await panel(page)
-    .getByRole("button", { name: "รับทราบและเริ่มตรวจสอบ", exact: true })
+    .getByRole("button", { name: "เริ่มดำเนินการ", exact: true })
     .click();
   await expect
     .poll(async () => (await routing(page, ack.id)).first_response_at)

@@ -9,6 +9,11 @@ def test_draft_to_new_success():
     data = {"contact_id": 1, "subject": "Issue", "channel": "Web"}
     assert validate_status_transition(TicketStatus.DRAFT, TicketStatus.NEW, "User", data) is True
 
+def test_draft_to_new_with_organization_only():
+    """CAP-01: "ลูกค้า/ผู้แจ้ง" is one field, same rule as direct creation."""
+    data = {"organization_id": 1, "subject": "Issue", "channel": "phone"}
+    assert validate_status_transition(TicketStatus.DRAFT, TicketStatus.NEW, "User", data) is True
+
 def test_draft_to_new_missing_fields():
     with pytest.raises(HTTPException) as exc:
         validate_status_transition(TicketStatus.DRAFT, TicketStatus.NEW, "User", {})
@@ -60,6 +65,25 @@ def test_in_progress_to_resolved_success():
         "product_instance_id": 4, "resolution_detail": "Fixed and verified"
     }
     assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
+
+def test_resolved_with_typed_cause_and_fix_only():
+    """CAT-04: cause and fix typed by the agent; standard codes are optional."""
+    data = {"category_id": 1, "product_instance_id": 4,
+            "root_cause_detail": "Browser cache kept an old token",
+            "resolution_detail": "Cleared cache and re-logged in"}
+    assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
+
+def test_resolved_without_a_listed_problem_type():
+    """A problem type that fits is optional; cause and fix are what matter."""
+    data = {"product_instance_id": 4, "root_cause_detail": "Old browser",
+            "resolution_detail": "Updated browser"}
+    assert validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data) is True
+
+def test_resolved_requires_a_cause():
+    data = {"category_id": 1, "product_instance_id": 4, "resolution_detail": "Fixed"}
+    with pytest.raises(HTTPException) as exc:
+        validate_status_transition(TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, "Agent", data)
+    assert "สาเหตุของปัญหา" in exc.value.detail
 
 def test_in_progress_to_resolved_missing_fields():
     with pytest.raises(HTTPException) as exc:

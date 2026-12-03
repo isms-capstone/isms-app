@@ -130,11 +130,13 @@ def validate_status_transition(
     conditions = matched_rule["conditions"]
 
     if "draft_required_fields" in conditions:
-        missing = [f for f in ["contact_id", "subject", "channel"] if not str(ticket_data.get(f) or "").strip()]
+        # SRS 7.x / CAP-01: "ลูกค้า/ผู้แจ้ง" is one field — an organization alone is enough, same as direct create.
+        missing = [] if ticket_data.get("contact_id") or ticket_data.get("organization_id") else ["ลูกค้า"]
+        missing += [field_label(f) for f in ["subject", "channel"] if not str(ticket_data.get(f) or "").strip()]
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"กรุณากรอกให้ครบ: {', '.join(field_label(name) for name in missing)}"
+                detail=f"กรุณากรอกให้ครบ: {', '.join(missing)}"
             )
 
     if "assignee_required" in conditions and not ticket_data.get("assignee_id"):
@@ -157,8 +159,14 @@ def validate_status_transition(
             )
 
     if "resolution_fields_required" in conditions:
-        required_fields = ["category_id", "root_cause_code_id", "resolution_code_id", "product_instance_id", "resolution_detail"]
+        # CAT-04: cause and fix are written in the agent's own words; the standard
+        # codes are optional grouping for reports. A cause code alone still counts.
+        # The problem type is optional: when no listed type fits, the agent types
+        # their own words, kept as a tag (CAT-05) for admins to turn into a type.
+        required_fields = ["product_instance_id", "resolution_detail"]
         missing = [f for f in required_fields if not str(ticket_data.get(f) or "").strip()]
+        if not any(str(ticket_data.get(f) or "").strip() for f in ("root_cause_detail", "root_cause_code_id")):
+            missing.insert(1, "root_cause_detail")
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

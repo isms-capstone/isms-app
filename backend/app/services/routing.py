@@ -333,8 +333,7 @@ def return_case(db, ticket_id, body, user):
         select(RoutingEvent.id).where(RoutingEvent.return_of_id == original.id)
     ):
         raise HTTPException(409, "การส่งต่อนี้ถูกส่งคืนแล้ว")
-    target_id = original.from_user_id or ticket.owner_id
-    target = target_user(db, ticket, target_id, original.from_tier)
+    target = return_target(db, ticket, original, lock=True)
     claim_version(db, ticket, body.expected_version)
     record(
         db,
@@ -349,11 +348,30 @@ def return_case(db, ticket_id, body, user):
     return ticket
 
 
+def return_target(db, ticket, original, lock=False):
+    """ESC-05: work goes back to whoever sent it, else the case owner, as long as
+    they can still take cases at that tier; otherwise to that tier's queue."""
+    for user_id in dict.fromkeys(filter(None, [original.from_user_id, ticket.owner_id])):
+        candidate = db.get(User, user_id)
+        if (
+            candidate
+            and candidate.is_active
+            and candidate.is_available
+            and role(candidate) in SUPPORT_ROLES
+            and candidate.default_tier == original.from_tier
+            and candidate.team_id is not None
+            and candidate.team_id == route_team(db, ticket, original.from_tier)
+        ):
+            return target_user(db, ticket, user_id, original.from_tier) if lock else candidate
+    return None
+
+
 def assign(db, ticket_id, body, user, self_assign=False):
     ticket = lock_case(db, ticket_id, body.expected_version)
     if self_assign:
-        if ticket.status != "NEW" or ticket.assignee_id is not None:
-            raise HTTPException(409, "รับเคสเองได้เฉพาะเคสใหม่ที่ยังไม่มีผู้รับ")
+        # NEW cases, and cases sent back to a tier queue with nobody on them.
+        if ticket.status not in OPEN_STATUSES or ticket.assignee_id is not None:
+            raise HTTPException(409, "รับเคสเองได้เฉพาะเคสที่ยังไม่มีผู้รับ")
         target = target_user(db, ticket, user.id, ticket.current_tier)
     else:
         if not lead_for(db, user, route_team(db, ticket)):

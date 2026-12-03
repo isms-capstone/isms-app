@@ -14,13 +14,14 @@ import {
   routingNames,
   routingDate,
   duration,
+  tierLabel,
 } from "@/lib/routing-types";
 const SUCCESS_MESSAGES: Record<string, string> = {
   respond: "เริ่มดำเนินการแล้ว เคสอยู่ในความรับผิดชอบของคุณ",
   "self-assign": "รับเคสแล้ว",
   assign: "มอบหมายเคสแล้ว",
   handoff: "ส่งต่อเคสแล้ว ผู้รับได้รับแจ้งเตือน",
-  return: "ส่งคืนเคสแล้ว ผู้รับได้รับแจ้งเตือน",
+  return: "ส่งงานกลับแล้ว",
 };
 
 // Reasons recorded in English before the Thai wording was introduced.
@@ -42,7 +43,6 @@ export function RoutingPanel({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [action, setAction] = useState(""),
-    [tier, setTier] = useState(1),
     [recipient, setRecipient] = useState(""),
     [reason, setReason] = useState(""),
     [checked, setChecked] = useState(""),
@@ -55,15 +55,24 @@ export function RoutingPanel({
       .then((s) => {
         setState(s);
         setError("");
-        setTier(Math.max(0, s.tier - 1));
       })
       .catch((e) => {
         if (!c.signal.aborted) setError(e.message);
       });
     return () => c.abort();
   }, [ticketId, revision, retry]);
-  async function send(kind: string) {
+  async function send(requested_kind: string) {
     if (!state) return;
+    // One "transfer" form: a person in a lower tier means escalate (ESC-02),
+    // someone in the same tier means assign (ESC-07).
+    const picked = state.eligible_users.find((u) => u.id === Number(recipient));
+    const kind =
+      requested_kind === "transfer"
+        ? picked && picked.default_tier < state.tier
+          ? "handoff"
+          : "assign"
+        : requested_kind;
+    const tier = picked?.default_tier ?? state.tier;
     setBusy(true);
     setError("");
     setMessage("");
@@ -110,9 +119,21 @@ export function RoutingPanel({
         )}
       </section>
     );
-  const choices = state.eligible_users.filter(
-    (u) => u.default_tier === (action === "handoff" ? tier : state.tier),
-  );
+  const sameTier = state.permissions.assign
+    ? state.eligible_users.filter((u) => u.default_tier === state.tier)
+    : [];
+  const higherTiers = state.permissions.handoff
+    ? [1, 0]
+        .filter((t) => t < state.tier)
+        .map((t) => ({
+          tier: t,
+          users: state.eligible_users.filter((u) => u.default_tier === t),
+        }))
+    : [];
+  const picked = state.eligible_users.find((u) => u.id === Number(recipient));
+  const escalating = action === "transfer" && !!picked && picked.default_tier < state.tier;
+  const hasChoices =
+    sameTier.length > 0 || higherTiers.some((group) => group.users.length > 0);
   return (
     <section
       className="surface routing-panel"
@@ -124,19 +145,22 @@ export function RoutingPanel({
             <GitBranch size={18} /> การส่งต่อเคส
           </h2>
           <p>
-            ส่งต่อแล้วผู้ดำเนินการเปลี่ยน แต่เจ้าของเคสยังเป็นผู้ติดต่อลูกค้าเหมือนเดิม
+            ใครกำลังทำเคสนี้ และส่งต่อให้ใคร · เจ้าของเคสยังเป็นคนคุยกับลูกค้าเสมอ
           </p>
         </div>
-        <span className="routing-tier">Tier {state.tier}</span>
+        <span className="routing-tier">{tierLabel(state.tier)}</span>
       </div>
       <dl className="routing-ownership">
         <div>
-          <dt>เจ้าของเคส (ติดต่อลูกค้า)</dt>
+          <dt>เจ้าของเคส (คนคุยกับลูกค้า)</dt>
           <dd>{state.owner?.name || "ยังไม่ระบุ"}</dd>
         </div>
         <div>
           <dt>ผู้ดำเนินการตอนนี้</dt>
-          <dd>{state.assignee?.name || "ยังไม่มีผู้รับ"}</dd>
+          <dd>
+            {state.assignee?.name || "ยังไม่มีผู้รับ"}
+            <small className="routing-who-tier">{tierLabel(state.tier)}</small>
+          </dd>
         </div>
         <div>
           <dt>การตอบสนองครั้งแรก</dt>
@@ -155,35 +179,29 @@ export function RoutingPanel({
           </Button>
         )}
         {state.permissions.respond && (
-          <Button disabled={busy} onClick={() => send("respond")}>
-            รับทราบและเริ่มตรวจสอบ
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() => send("respond")}
+          >
+            เริ่มดำเนินการ
           </Button>
         )}
-        {state.permissions.handoff && (
+        {(state.permissions.handoff || state.permissions.assign) && (
           <Button
             onClick={() => {
-              setAction("handoff");
+              setAction("transfer");
               setRecipient("");
             }}
           >
             <ArrowUpRight size={16} />
-            ส่งต่อ Tier
+            ส่งต่อ / มอบหมาย
           </Button>
         )}
         {state.permissions.return_case && (
-          <Button onClick={() => setAction("return")}>
+          <Button variant="primary" onClick={() => setAction("return")}>
             <CornerDownLeft size={16} />
-            ส่งคืนเคส
-          </Button>
-        )}
-        {state.permissions.assign && (
-          <Button
-            onClick={() => {
-              setAction("assign");
-              setRecipient("");
-            }}
-          >
-            มอบหมายผู้รับผิดชอบ
+            ส่งงานกลับ
           </Button>
         )}
       </div>
@@ -214,55 +232,69 @@ export function RoutingPanel({
             void send(action);
           }}
         >
-          <h3>{routingNames[action] || "มอบหมายงาน"}</h3>
-          {action === "handoff" && (
-            <label>
-              Tier ปลายทาง
-              <select
-                value={tier}
-                onChange={(e) => {
-                  setTier(Number(e.target.value));
-                  setRecipient("");
-                }}
-              >
-                {[1, 0]
-                  .filter((t) => t < state.tier)
-                  .map((t) => (
-                    <option key={t} value={t}>
-                      Tier {t}
-                    </option>
-                  ))}
-              </select>
-            </label>
+          <h3>
+            {action === "return"
+              ? `ส่งงานกลับไปที่ ${state.return_to?.name ?? `คิวของ ${tierLabel(state.return_to?.tier ?? 2)}`}`
+              : escalating
+                ? `ส่งต่อไป ${tierLabel(picked!.default_tier)}`
+                : "ส่งต่อ / มอบหมาย"}
+          </h3>
+          {action === "return" && (
+            <p className="routing-note">
+              ใช้เมื่อตรวจหรือแก้ฝั่งคุณเสร็จแล้ว (หรือทำต่อไม่ได้)
+              เคสจะกลับไปให้ทีมที่ส่งมาตรวจผล แจ้งลูกค้า และปิดเคสต่อ
+            </p>
           )}
-          {action !== "return" && (
-            <label>
-              ผู้รับงาน *
-              <select
-                required
-                value={recipient}
-                onChange={(e) => setRecipient(e.target.value)}
-              >
-                <option value="">
-                  เลือกผู้รับงานที่พร้อมและอยู่ในทีมปลายทาง
-                </option>
-                {choices.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} · Tier {u.default_tier}
-                  </option>
-                ))}
-              </select>
-              {!choices.length && (
-                <small>
-                  ไม่มีผู้พร้อมรับงาน กรุณาให้ Admin ตรวจทีมและ Tier
-                  ของผลิตภัณฑ์
-                </small>
-              )}
-            </label>
+          {action === "transfer" && (
+            <>
+              <p className="routing-note">
+                เลือกคนในทีมเดียวกันเพื่อมอบหมายงาน หรือเลือกคนใน Tier
+                ที่สูงขึ้นเพื่อส่งต่อ (ต้องเล่าสิ่งที่ตรวจแล้วให้ปลายทาง)
+              </p>
+              <label>
+                ผู้รับงาน *
+                <select
+                  required
+                  value={recipient}
+                  onChange={(e) => setRecipient(e.target.value)}
+                >
+                  <option value="">เลือกผู้รับงาน</option>
+                  {sameTier.length > 0 && (
+                    <optgroup label={`มอบหมายในทีมเดียวกัน · ${tierLabel(state.tier)}`}>
+                      {sameTier.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} · Tier {u.default_tier}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {higherTiers
+                    .filter((group) => group.users.length > 0)
+                    .map((group) => (
+                      <optgroup
+                        key={group.tier}
+                        label={`ส่งต่อไป ${tierLabel(group.tier)}`}
+                      >
+                        {group.users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} · Tier {u.default_tier}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                </select>
+                {!hasChoices && (
+                  <small>
+                    ไม่มีผู้พร้อมรับงาน กรุณาให้ Admin ตรวจทีมและ Tier
+                    ของผลิตภัณฑ์
+                  </small>
+                )}
+              </label>
+            </>
           )}
           <label>
             {action === "return"
-              ? "เหตุผล / คำแนะนำในการส่งคืน"
+              ? "ผลการตรวจ / สิ่งที่แก้แล้ว และสิ่งที่ต้องทำต่อ"
               : "เหตุผลในการส่งงาน"}{" "}
             *
             <textarea
@@ -273,7 +305,7 @@ export function RoutingPanel({
               rows={3}
             />
           </label>
-          {action === "handoff" && (
+          {escalating && (
             <>
               <label>
                 สิ่งที่ตรวจสอบไปแล้ว *
@@ -304,7 +336,8 @@ export function RoutingPanel({
               disabled={
                 busy ||
                 !reason.trim() ||
-                (action === "handoff" && (!checked.trim() || !requested.trim()))
+                (action === "transfer" && !recipient) ||
+                (escalating && (!checked.trim() || !requested.trim()))
               }
             >
               {busy ? "กำลังบันทึก..." : "ยืนยันส่งงาน"}
@@ -319,7 +352,7 @@ export function RoutingPanel({
         {[2, 1, 0].map((t) => (
           <div key={t}>
             <Clock3 size={16} />
-            <span>เวลาใน Tier {t}</span>
+            <span>{tierLabel(t)}</span>
             <strong>{duration(state.seconds_by_tier[String(t)] || 0)}</strong>
           </div>
         ))}
@@ -339,10 +372,10 @@ export function RoutingPanel({
             <li key={event.id}>
               <div className="routing-event-heading">
                 <strong>
-                  {routingNames[event.kind] || event.kind} · Tier{" "}
+                  {routingNames[event.kind] || event.kind} ·{" "}
                   {event.from_tier === event.to_tier
-                    ? event.to_tier
-                    : `${event.from_tier} → ${event.to_tier}`}
+                    ? `Tier ${event.to_tier}`
+                    : `Tier ${event.from_tier} → Tier ${event.to_tier}`}
                 </strong>
                 <time>{routingDate(event.created_at)}</time>
               </div>

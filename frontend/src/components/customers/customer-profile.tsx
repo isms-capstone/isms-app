@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { formatDateTime, formatShortDate } from "@/lib/format";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { formatDateTime } from "@/lib/format";
 import { api } from "@/lib/api";
 import { Button, Input } from "@/components/ui/primitives";
 import { SelectControl } from "@/components/ui/company-fields";
@@ -46,10 +46,16 @@ export function CustomerProfile({
   organizationId,
   canEdit,
   onContactsChanged,
+  history,
+  extras,
 }: {
   organizationId: number;
   canEdit: boolean;
   onContactsChanged: () => void;
+  /** Case history section, shown right after frequent problems. */
+  history?: ReactNode;
+  /** Extra optional sections tucked into the collapsed settings block. */
+  extras?: ReactNode;
 }) {
   const base = `/customers/organizations/${organizationId}`;
   const [openCount, setOpenCount] = useState<number | null>(null);
@@ -106,7 +112,23 @@ export function CustomerProfile({
     [base],
   );
 
+  const status = (
+    <>
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="form-message">
+          {message}
+        </p>
+      )}
+    </>
+  );
+
   return (
+    <>
     <section
       className="surface detail-card customer-profile"
       aria-label="ข้อมูลลูกค้า"
@@ -115,29 +137,6 @@ export function CustomerProfile({
         <div>
           <span className="field-hint">เคสที่เปิดอยู่</span>
           <strong>{openCount ?? "—"}</strong>
-        </div>
-        <div>
-          <span className="field-hint">สัญญา</span>
-          <strong>
-            {contract.contract_start_date
-              ? formatShortDate(contract.contract_start_date)
-              : "ยังไม่ระบุ"}{" "}
-            →{" "}
-            {contract.contract_end_date
-              ? formatShortDate(contract.contract_end_date)
-              : "ยังไม่ระบุ"}
-          </strong>
-        </div>
-        <div>
-          <span className="field-hint">ช่วงสอบที่กำลังจะถึง</span>
-          <strong>
-            {
-              windows.filter(
-                (row) => row.is_active && new Date(row.ends_at) > new Date(),
-              ).length
-            }{" "}
-            ช่วง
-          </strong>
         </div>
       </div>
 
@@ -177,7 +176,15 @@ export function CustomerProfile({
           </table>
         </div>
       )}
-
+    </section>
+    {history}
+    <details className="surface detail-card customer-extra">
+      <summary>
+        ตั้งค่าเพิ่มเติม (ไม่ต้องกรอก)
+        <span className="field-hint">
+          สัญญา ช่วงสอบ รายวิชา หน่วยงาน และผู้ติดต่อ · ใช้เมื่อต้องการเท่านั้น
+        </span>
+      </summary>
       <div className="customer-profile-grid">
         <ContractEditor
           contract={contract}
@@ -233,17 +240,10 @@ export function CustomerProfile({
           }
         />
       </div>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="form-message">
-          {message}
-        </p>
-      )}
-    </section>
+      {extras}
+      {status}
+    </details>
+    </>
   );
 }
 

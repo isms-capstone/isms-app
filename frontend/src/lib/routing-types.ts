@@ -25,6 +25,8 @@ export type RoutingState = {
   eligible_users: RoutingUser[];
   permissions: Record<string, boolean>;
   return_event_id: number | null;
+  /** Who a "send back" goes to (ESC-05); name is null when it goes to the tier queue. */
+  return_to: { tier: number; name: string | null } | null;
   intervals: {
     tier: number;
     entered_at: string;
@@ -48,12 +50,21 @@ export type RoutingState = {
 export const routingNames: Record<string, string> = {
   handoff: "ส่งต่อเคส",
   auto_escalate: "ส่งต่ออัตโนมัติ",
-  return: "ส่งคืนเคส",
+  return: "ส่งงานกลับ",
   assign: "มอบหมายงาน",
   self_assign: "รับเคสด้วยตนเอง",
   bulk_handover: "ส่งมอบงานทั้งหมด",
-  response: "รับทราบเคส",
+  response: "เริ่มดำเนินการ",
 };
+const TIER_NAMES: Record<number, string> = {
+  2: "หน้าด่าน",
+  1: "ผู้เชี่ยวชาญ",
+  0: "ทีมพัฒนา",
+};
+/** SRS 2: Tier 2 front line, Tier 1 specialists, Tier 0 developers. */
+export function tierLabel(tier: number) {
+  return TIER_NAMES[tier] ? `Tier ${tier} · ${TIER_NAMES[tier]}` : `Tier ${tier}`;
+}
 export function routingDate(value: string) {
   return new Date(value.endsWith("Z") ? value : `${value}Z`).toLocaleString(
     "th-TH",

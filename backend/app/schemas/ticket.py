@@ -15,6 +15,9 @@ class TicketCreate(CategoryFields):
     channel: Literal['line_oa', 'line_group', 'line_personal', 'portal', 'email', 'phone', 'face_to_face', 'other'] | None = None
     organization_id: int | None = Field(default=None, ge=1)
     contact_id: int | None = Field(default=None, ge=1)
+    # CAP-01: the agent types who reported it; matched to or added as a contact
+    # of the chosen organisation when contact_id is not given.
+    reporter_name: str | None = Field(default=None, max_length=255)
     department_id: int | None = Field(default=None, ge=1)
     course_or_exam_id: int | None = Field(default=None, ge=1)
     product_instance_id: int | None = Field(default=None, ge=1)
