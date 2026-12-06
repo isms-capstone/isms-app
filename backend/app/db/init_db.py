@@ -113,9 +113,9 @@ def init_db(db: Session) -> None:
 
     db.commit()
 
-    # Create the first Admin only for an empty user table. Existing accounts and
-    # passwords are never changed at startup. Demo accounts live in
-    # scripts/seed_demo.py and are never created automatically.
+    # Create the first Admin only for an empty user table. Existing accounts
+    # are left intact; local demo identities are handled by the guarded seed
+    # below so every developer volume gets the same reference data.
     if db.query(User).first() is None:
         password = settings.ISMS_ADMIN_PASSWORD or (LOCAL_ADMIN_PASSWORD if settings.is_local else None)
         if password is None:
@@ -151,6 +151,12 @@ def init_db(db: Session) -> None:
         if not db.query(TicketType).filter(TicketType.name == ticket_type_name).first():
             db.add(TicketType(name=ticket_type_name))
     db.commit()
+
+    if settings.is_local and settings.PORTAL_DEMO_ENABLED:
+        from scripts.seed_demo import seed_local_demo
+
+        seed_local_demo(db)
+        db.commit()
 
 
 if __name__ == "__main__":

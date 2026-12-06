@@ -1,4 +1,4 @@
-"""Idempotent local/demo dataset for ISMS. Never runs at application startup.
+"""Idempotent local/demo dataset for ISMS.
 
     python scripts/seed_demo.py --apply            # reference data + demo accounts
     python scripts/seed_demo.py --apply --cases    # also create sample cases through the API
@@ -16,8 +16,8 @@ What it creates (only when missing, matched by natural keys):
 - Customer organizations labelled "(DEMO)" with departments, courses/exams,
   contacts, product instances and one exam window that is active now.
 
-Refuses to run when APP_ENV=production. Existing rows are never modified,
-except that a missing product SLA policy/default team is filled in.
+Refuses to run when APP_ENV=production. The application invokes this seed only
+when running in local mode with the portal demo flag enabled.
 """
 import argparse
 import os
@@ -27,10 +27,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import app.main  # noqa: F401  (registers every model and router)
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from app.core.security import get_password_hash
+from app.core.config import settings
 from app.db.models.customer import ChannelIdentity, Contact, Organization
 from app.db.models.customer_context import CourseOrExam, Department, ExamWindow
 from app.db.models.master_data import (
@@ -139,6 +139,15 @@ class Seeder:
                 hashed_password=get_password_hash(password), role_id=roles[role].id, is_active=True,
                 team_id=teams[team_index].id if team_index is not None else None,
                 default_tier=tier if tier is not None else 2, is_available=True)
+            user = users[username]
+            user.email = f"{username}@isms.local"
+            user.full_name = full_name
+            user.hashed_password = get_password_hash(password)
+            user.role_id = roles[role].id
+            user.team_id = teams[team_index].id if team_index is not None else None
+            user.default_tier = tier if tier is not None else 2
+            user.is_active = True
+            user.is_available = True
             if leads:
                 self.ensure(TeamRouting, {"team_id": teams[team_index].id}, leader_id=users[username].id)
 
@@ -148,7 +157,15 @@ class Seeder:
             self.ensure(SolutionCode, {"code": code}, name=solution)
         catalogue = {}
         for code, (name, description, modules) in PRODUCTS.items():
-            product = self.ensure(Product, {"code": code}, name=name, description=description)
+            product = db.scalar(select(Product).where(
+                or_(func.lower(Product.code) == code, func.lower(Product.name) == name.lower())
+            ))
+            if product is None:
+                product = self.ensure(Product, {"code": code}, name=name, description=description)
+            else:
+                product.name = name
+                product.description = description
+                product.is_active = True
             product.sla_policy_id = product.sla_policy_id or policy.id
             product.default_team_id = product.default_team_id or teams[0].id
             for (_, _, tier), team in zip(TEAMS, teams):
@@ -180,7 +197,16 @@ class Seeder:
                 self.ensure(CourseOrExam, {"organization_id": org.id, "name": course, "kind": kind},
                             name_key=course.casefold())
             for contact_name, email in contacts:
-                contact = self.ensure(Contact, {"organization_id": org.id, "name": contact_name})
+                identity = db.scalar(select(ChannelIdentity).where(
+                    ChannelIdentity.channel_type == "email",
+                    ChannelIdentity.value == email,
+                ))
+                contact = identity.contact if identity is not None else self.ensure(
+                    Contact, {"organization_id": org.id, "name": contact_name})
+                contact.organization_id = org.id
+                contact.name = contact_name
+                contact.is_active = True
+                contact.portal_scope = "organization" if email in {"fon@demo.example", "boss@demo.example"} else "own"
                 self.ensure(ChannelIdentity, {"contact_id": contact.id, "channel_type": "email", "value": email})
             for product_code in products:
                 product = catalogue[product_code]["product"]
@@ -195,10 +221,31 @@ class Seeder:
         return users
 
 
+def seed_local_demo(db):
+    """Seed the deterministic local/demo catalogue and identities."""
+    if not settings.is_local or not settings.PORTAL_DEMO_ENABLED:
+        return 0
+    password = os.getenv("ISMS_DEMO_PASSWORD", "Demo@123456")
+    seeder = Seeder(db)
+    seeder.run(password)
+    # Keep the documented administrator credentials deterministic as well.
+    admin = db.scalar(select(User).where(User.username == "admin"))
+    admin_role = db.scalar(select(Role).where(Role.name == "Admin"))
+    if admin is not None and admin_role is not None:
+        admin.email = "admin@isms.local"
+        admin.full_name = "ผู้ดูแลระบบ"
+        admin.hashed_password = get_password_hash("Admin@123456")
+        admin.role_id = admin_role.id
+        admin.is_active = True
+        admin.is_available = True
+    return seeder.created
+
+
 def create_cases(password):
     """Create a few realistic cases through the real API, so numbering, SLA,
     routing and audit behave exactly as in production."""
     from fastapi.testclient import TestClient
+    import app.main  # noqa: F401 (registers every model and router)
 
     client = TestClient(app.main.app)
     token = client.post("/api/v1/auth/login", data={"username": "agent1", "password": password}).json()
