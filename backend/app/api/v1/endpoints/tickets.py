@@ -37,7 +37,7 @@ import logging
 from app.db.models.product import ProductInstance
 from app.db.models.ticket import OPEN_STATUSES, TICKET_STATUSES, Ticket, TicketNumberSequence
 from app.db.models.ticket_attachment import TicketAttachment
-from app.db.models.user import User
+from app.db.models.user import Role, User
 from app.db.session import get_db
 from app.schemas.ticket import (
     DraftFieldUpdate,
@@ -953,10 +953,13 @@ def lifecycle_options(ticket_id: int, db: Session = Depends(get_db), user: User 
     def choices(model, *filters):
         return [{'id': record.id, 'name': getattr(record, 'name', None) or record.username}
                 for record in db.scalars(select(model).where(*filters)).all()]
+    support_role_ids = select(Role.id).where(
+        Role.name.in_({'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'})
+    )
     from app.services.lifecycle import has_customer_reply
     return {'actions': actions,
         'has_customer_reply': has_customer_reply(db, row.id),
-        'assignees': choices(User, User.is_active.is_(True)),
+        'assignees': choices(User, User.is_active.is_(True), User.role_id.in_(support_role_ids)),
         'causes': choices(CauseCode, CauseCode.is_active.is_(True)),
         'solutions': choices(SolutionCode, SolutionCode.is_active.is_(True)),
         'categories': choices(ProblemType, ProblemType.is_active.is_(True)),
