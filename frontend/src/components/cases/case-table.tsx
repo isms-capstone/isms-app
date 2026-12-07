@@ -31,6 +31,7 @@ export function CaseTable({
   onPageSize,
   selected,
   onSelected,
+  onContextMenu,
   total,
   selectable = true,
   empty,
@@ -49,6 +50,7 @@ export function CaseTable({
   onPageSize: (value: number) => void;
   selected: Set<number>;
   onSelected: (value: Set<number>) => void;
+  onContextMenu?: () => void;
 }) {
   const { href } = useSession();
   const router = useRouter();
@@ -130,6 +132,11 @@ export function CaseTable({
               <tr
                 key={row.id}
                 className={cx(selected.has(row.id) && "selected-row")}
+                onContextMenu={(event) => {
+                  if (!selected.has(row.id)) return;
+                  event.preventDefault();
+                  onContextMenu?.();
+                }}
                 onClick={(event) => {
                   if (
                     !(event.target as HTMLElement).closest(

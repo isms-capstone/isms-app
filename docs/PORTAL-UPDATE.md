@@ -78,6 +78,16 @@ sanitized so a malformed login request does not echo the password.
   registered email and active local organization/Product registration.
 - Case list/detail/create enforce Product, organization and own/organization
   contact scope on the server. Editing a URL/system ID cannot expand access.
+
+## Local demo data consistency
+
+When `APP_ENV=local` and `PORTAL_DEMO_ENABLED=true` (the Docker override used
+for development), application startup runs the idempotent reference seed in
+`backend/scripts/seed_demo.py`. This creates/normalizes the documented staff
+accounts, demo contacts, products, teams, and product-to-tier routes on every
+developer's MariaDB volume. It never runs outside local/demo mode. Existing
+real customer data is not copied between machines; only the deterministic demo
+dataset is shared through source control.
 - Three attempts per exact Product/username per minute and 120 total per minute
   are tracked in the database. Add deployment/IP limits at the gateway too.
 - Existing signed Product SSO intake remains available. Old email-link sessions

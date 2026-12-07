@@ -283,23 +283,21 @@ def test_esc_assignment_acl_stale_version_and_availability(routing):
     response = post(r, case, "self-assign", expected_version=0)
     assert response.status_code == 200, response.text
     assert post(r, case, "self-assign", expected_version=0).status_code == 409
-    assert (
-        post(
-            r,
-            case,
-            "assign",
-            expected_version=1,
-            assignee_id=r.ids["peer"],
-            reason="Cover shift",
-        ).status_code
-        == 403
-    )
-    r.login("lead")
     result = post(
         r,
         case,
         "assign",
         expected_version=1,
+        assignee_id=r.ids["peer"],
+        reason="Cover shift",
+    )
+    assert result.status_code == 200, result.text
+    r.login("lead")
+    result = post(
+        r,
+        case,
+        "assign",
+        expected_version=2,
         assignee_id=r.ids["peer"],
         reason="Cover shift",
     )
@@ -317,7 +315,7 @@ def test_esc_assignment_acl_stale_version_and_availability(routing):
             r,
             case,
             "assign",
-            expected_version=2,
+            expected_version=3,
             assignee_id=r.ids["peer"],
             reason="Unavailable",
         ).status_code

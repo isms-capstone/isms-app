@@ -4,6 +4,20 @@
   color: #060b0f;
   min-width: 0;
 }
+.routing-panel[aria-label="มอบหมายงานหลายเคส"] {
+  margin: 24px 16px 24px;
+  padding: 28px 32px;
+}
+.routing-panel[aria-label="มอบหมายงานหลายเคส"] > label {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+}
+.routing-panel[aria-label="มอบหมายงานหลายเคส"] .routing-actions {
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+}
 .routing-panel h2 {
   display: flex;
   align-items: center;

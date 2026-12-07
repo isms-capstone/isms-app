@@ -37,7 +37,7 @@ import logging
 from app.db.models.product import ProductInstance
 from app.db.models.ticket import OPEN_STATUSES, TICKET_STATUSES, Ticket, TicketNumberSequence
 from app.db.models.ticket_attachment import TicketAttachment
-from app.db.models.user import User
+from app.db.models.user import Role, User
 from app.db.session import get_db
 from app.schemas.ticket import (
     DraftFieldUpdate,
@@ -260,7 +260,10 @@ def create_ticket(body: TicketCreate, db: Session = Depends(get_db), user: User 
     owner_id = user.id
     if body.created_for_user_id is not None:
         target = db.get(User, body.created_for_user_id)
-        if target is None or not target.is_active:
+        target_role = target.role.name if target and target.role else None
+        if target is None or not target.is_active or target_role not in {
+            'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'
+        }:
             raise HTTPException(422, 'ไม่พบผู้รับในทีมปลายทาง หรือบัญชีถูกปิดใช้งาน')
         role = user.role.name if user.role else None
         if role != 'Admin' and (user.team_id is None or target.team_id != user.team_id):
@@ -746,7 +749,10 @@ def tickets(organization_id: int | None = Query(None, ge=1), open_only: bool = F
 @router.get('/tickets/team-members')
 def team_members(db: Session = Depends(get_db), user: User = Depends(require_capture)):
     role = user.role.name if user.role else None
-    filters = [User.is_active.is_(True), User.id != user.id]
+    support_roles = select(Role.id).where(
+        Role.name.in_({'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'})
+    )
+    filters = [User.is_active.is_(True), User.id != user.id, User.role_id.in_(support_roles)]
     if role != 'Admin':
         if user.team_id is None:
             return []
@@ -953,10 +959,13 @@ def lifecycle_options(ticket_id: int, db: Session = Depends(get_db), user: User 
     def choices(model, *filters):
         return [{'id': record.id, 'name': getattr(record, 'name', None) or record.username}
                 for record in db.scalars(select(model).where(*filters)).all()]
+    support_role_ids = select(Role.id).where(
+        Role.name.in_({'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'})
+    )
     from app.services.lifecycle import has_customer_reply
     return {'actions': actions,
         'has_customer_reply': has_customer_reply(db, row.id),
-        'assignees': choices(User, User.is_active.is_(True)),
+        'assignees': choices(User, User.is_active.is_(True), User.role_id.in_(support_role_ids)),
         'causes': choices(CauseCode, CauseCode.is_active.is_(True)),
         'solutions': choices(SolutionCode, SolutionCode.is_active.is_(True)),
         'categories': choices(ProblemType, ProblemType.is_active.is_(True)),

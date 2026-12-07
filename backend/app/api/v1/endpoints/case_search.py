@@ -18,7 +18,7 @@ from app.db.models.customer import Organization
 from app.db.models.master_data import Product
 from app.db.models.product import ProductInstance
 from app.db.models.ticket import Ticket, TicketStatus
-from app.db.models.user import User
+from app.db.models.user import Role, User
 from app.db.models.work_category import TicketWorklog
 from app.db.session import get_db
 from app.schemas.ticket import TicketOut
@@ -128,8 +128,13 @@ def search_options(db: Session = Depends(get_db), user=Depends(search_user)):
     products = db.execute(select(Product.id, Product.name).where(Product.id.in_(
         select(ProductInstance.product_id).where(
             ProductInstance.id.in_(scope.with_only_columns(Ticket.product_instance_id))))).order_by(Product.name))
+    support_role_ids = select(Role.id).where(
+        Role.name.in_({'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'})
+    )
     assignees = db.execute(select(User.id, func.coalesce(User.full_name, User.username)).where(
-        User.id.in_(scope.with_only_columns(Ticket.assignee_id))).order_by(User.username))
+        User.id.in_(scope.with_only_columns(Ticket.assignee_id)),
+        User.role_id.in_(support_role_ids),
+    ).order_by(User.username))
 
     def options(rows):
         return [{'id': row_id, 'name': name} for row_id, name in rows]
