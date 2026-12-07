@@ -274,7 +274,11 @@ def routing_state(db, ticket, user):
             and ticket.current_tier > 0,
             "return_case": active and authorized and destination and latest is not None,
             "assign": active
-            and service.lead_for(db, user, service.route_team(db, ticket)),
+            and authorized
+            and (
+                service.lead_for(db, user, service.route_team(db, ticket))
+                or user.id in {ticket.owner_id, ticket.assignee_id}
+            ),
             "self_assign": active
             and ticket.assignee_id is None
             and any(
