@@ -7,7 +7,8 @@ import { Plus, SlidersHorizontal, RefreshCw, X, Search as SearchIcon } from "luc
 import { AppShell } from "@/components/layout/app-shell";
 import { useSession } from "@/components/providers/session-provider";
 import { Button, ErrorState, TableSkeleton, cx } from "@/components/ui/primitives";
-import { queueData, type QueueQuery } from "@/lib/api";
+import { api, queueData, type QueueQuery } from "@/lib/api";
+import type { RoutingState } from "@/lib/routing-types";
 import { previewData, previewNow } from "@/lib/preview";
 import {
   channelNames,
@@ -80,11 +81,62 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
     [pageSize, setPageSize] = useState(25),
     [selected, setSelected] = useState<Set<number>>(new Set()),
     [sort, setSort] = useState("sla");
+  const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [assignmentRows, setAssignmentRows] = useState<{ id: number; ticketNo: string; subject: string; state: RoutingState; assignee: string }[]>([]);
+  const [assignmentReason, setAssignmentReason] = useState("");
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
   const searchText = useDebounced(query, 300);
   const requestRef = useRef<AbortController | null>(null);
   const [mountedAt] = useState(() => new Date(preview ? previewNow : Date.now()));
   const now = updated || mountedAt;
   const withDrafts = view === "work" && !product;
+
+  async function openAssignment() {
+    if (!selected.size) return;
+    setAssignmentBusy(true);
+    try {
+      const rows = visibleRows.filter((row) => selected.has(row.id));
+      const loaded = await Promise.all(rows.map(async (row) => ({
+        id: row.id,
+        ticketNo: row.ticket_no || `#${row.id}`,
+        subject: row.subject || "ยังไม่มีหัวข้อ",
+        state: await api<RoutingState>(`/tickets/${row.id}/routing`),
+        assignee: "",
+      })));
+      setAssignmentRows(loaded);
+      setAssignmentOpen(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "โหลดรายชื่อผู้รับงานไม่สำเร็จ");
+    } finally {
+      setAssignmentBusy(false);
+    }
+  }
+
+  async function submitAssignments() {
+    if (!assignmentReason.trim() || assignmentRows.some((row) => !row.assignee)) return;
+    setAssignmentBusy(true);
+    try {
+      for (const row of assignmentRows) {
+        await api(`/tickets/${row.id}/assign`, {
+          method: "POST",
+          body: JSON.stringify({
+            assignee_id: Number(row.assignee),
+            reason: assignmentReason.trim(),
+            expected_version: row.state.version,
+          }),
+        });
+      }
+      setAssignmentOpen(false);
+      setAssignmentRows([]);
+      setAssignmentReason("");
+      setSelected(new Set());
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "มอบหมายงานไม่สำเร็จ");
+    } finally {
+      setAssignmentBusy(false);
+    }
+  }
 
   const request = useMemo<QueueQuery>(() => {
     const range = dateRange(filters, mountedAt);
@@ -446,22 +498,63 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
           ) : !data ? (
             <TableSkeleton />
           ) : (
-            <CaseTable
-              rows={visibleRows}
-              total={preview ? undefined : data.total}
-              variant={view === "all" ? "all" : "work"}
-              page={page}
-              pageSize={pageSize}
-              onPage={setPage}
-              onPageSize={(size) => {
-                setPageSize(size);
-                reset();
-              }}
-              selected={selected}
-              onSelected={setSelected}
-              selectable={false}
-              empty={emptyMessage}
-            />
+            <>
+              {view === "all" && selected.size > 0 && (
+                <div className="queue-bulk-actions">
+                  <Button variant="primary" disabled={assignmentBusy} onClick={() => void openAssignment()}>
+                    มอบหมายงาน ({selected.size} เคส)
+                  </Button>
+                  <Button onClick={() => setSelected(new Set())}>ยกเลิกการเลือก</Button>
+                </div>
+              )}
+              <CaseTable
+                rows={visibleRows}
+                total={preview ? undefined : data.total}
+                variant={view === "all" ? "all" : "work"}
+                page={page}
+                pageSize={pageSize}
+                onPage={setPage}
+                onPageSize={(size) => {
+                  setPageSize(size);
+                  reset();
+                }}
+                selected={selected}
+                onSelected={setSelected}
+                onContextMenu={view === "all" ? () => void openAssignment() : undefined}
+                selectable={view === "all"}
+                empty={emptyMessage}
+              />
+              {assignmentOpen && (
+                <section className="surface routing-panel" aria-label="มอบหมายงานหลายเคส">
+                  <h2>มอบหมายงานแยกรายเคส</h2>
+                  <p className="routing-note">เลือกผู้รับให้แต่ละเคส สามารถเลือกคนเดิมซ้ำหลายเคสได้</p>
+                  {assignmentRows.map((row) => (
+                    <label key={row.id}>
+                      <strong>{row.ticketNo}</strong> · {row.subject}
+                      <select
+                        value={row.assignee}
+                        onChange={(event) => setAssignmentRows((current) => current.map((item) => item.id === row.id ? { ...item, assignee: event.target.value } : item))}
+                      >
+                        <option value="">เลือกผู้รับงาน</option>
+                        {row.state.eligible_users.map((user) => (
+                          <option key={user.id} value={user.id}>{user.name} · Tier {user.default_tier}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <label>
+                    เหตุผลในการมอบหมายงาน *
+                    <textarea value={assignmentReason} onChange={(event) => setAssignmentReason(event.target.value)} rows={3} />
+                  </label>
+                  <div className="routing-actions">
+                    <Button variant="primary" disabled={assignmentBusy || !assignmentReason.trim() || assignmentRows.some((row) => !row.assignee)} onClick={() => void submitAssignments()}>
+                      {assignmentBusy ? "กำลังบันทึก..." : "ยืนยันมอบหมายงาน"}
+                    </Button>
+                    <Button onClick={() => setAssignmentOpen(false)}>ยกเลิก</Button>
+                  </div>
+                </section>
+              )}
+            </>
           )}
         </section>
         {withDrafts && data && <DraftList rows={data.drafts} onRefresh={load} />}
