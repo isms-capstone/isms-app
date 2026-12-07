@@ -146,6 +146,22 @@ label > .company-select,
   max-width: 430px;
   margin-left: auto;
 }
+
+.queue-bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+}
+
+.queue-bulk-actions button {
+  min-width: 190px;
+}
+
+.queue-bulk-actions button:last-child {
+  min-width: 170px;
+}
 .all-search-panel > .company-search {
   width: 100%;
 }
