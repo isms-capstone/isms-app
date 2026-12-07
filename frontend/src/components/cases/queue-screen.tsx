@@ -8,7 +8,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { useSession } from "@/components/providers/session-provider";
 import { Button, ErrorState, TableSkeleton, cx } from "@/components/ui/primitives";
 import { api, queueData, type QueueQuery } from "@/lib/api";
-import type { RoutingState } from "@/lib/routing-types";
+import { tierLabel, type RoutingState } from "@/lib/routing-types";
 import { previewData, previewNow } from "@/lib/preview";
 import {
   channelNames,
@@ -90,6 +90,15 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
   const [mountedAt] = useState(() => new Date(preview ? previewNow : Date.now()));
   const now = updated || mountedAt;
   const withDrafts = view === "work" && !product;
+  const tierGroups = (state: RoutingState) =>
+    Array.from(
+      state.eligible_users.reduce((groups, user) => {
+        const list = groups.get(user.default_tier) ?? [];
+        list.push(user);
+        groups.set(user.default_tier, list);
+        return groups;
+      }, new Map<number, typeof state.eligible_users>()),
+    ).sort(([a], [b]) => b - a);
 
   async function openAssignment() {
     if (!selected.size) return;
@@ -545,8 +554,12 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                         onChange={(event) => setAssignmentRows((current) => current.map((item) => item.id === row.id ? { ...item, assignee: event.target.value } : item))}
                       >
                         <option value="">เลือกผู้รับงาน</option>
-                        {row.state.eligible_users.map((user) => (
-                          <option key={user.id} value={user.id}>{user.name} · Tier {user.default_tier}</option>
+                        {tierGroups(row.state).map(([tier, users]) => (
+                          <optgroup key={tier} label={tierLabel(tier)}>
+                            {users.map((user) => (
+                              <option key={user.id} value={user.id}>{user.name}</option>
+                            ))}
+                          </optgroup>
                         ))}
                       </select>
                     </label>
