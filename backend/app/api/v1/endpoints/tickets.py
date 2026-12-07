@@ -260,7 +260,10 @@ def create_ticket(body: TicketCreate, db: Session = Depends(get_db), user: User 
     owner_id = user.id
     if body.created_for_user_id is not None:
         target = db.get(User, body.created_for_user_id)
-        if target is None or not target.is_active:
+        target_role = target.role.name if target and target.role else None
+        if target is None or not target.is_active or target_role not in {
+            'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'
+        }:
             raise HTTPException(422, 'ไม่พบผู้รับในทีมปลายทาง หรือบัญชีถูกปิดใช้งาน')
         role = user.role.name if user.role else None
         if role != 'Admin' and (user.team_id is None or target.team_id != user.team_id):
@@ -746,7 +749,10 @@ def tickets(organization_id: int | None = Query(None, ge=1), open_only: bool = F
 @router.get('/tickets/team-members')
 def team_members(db: Session = Depends(get_db), user: User = Depends(require_capture)):
     role = user.role.name if user.role else None
-    filters = [User.is_active.is_(True), User.id != user.id]
+    support_roles = select(Role.id).where(
+        Role.name.in_({'Admin', 'Team Lead', 'Agent', 'Specialist', 'Developer'})
+    )
+    filters = [User.is_active.is_(True), User.id != user.id, User.role_id.in_(support_roles)]
     if role != 'Admin':
         if user.team_id is None:
             return []
