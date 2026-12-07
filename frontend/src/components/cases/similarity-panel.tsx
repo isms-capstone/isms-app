@@ -416,12 +416,11 @@ export function SimilarityPanel(props: Props) {
         >
           <legend>
             {result.decision_required
-              ? "เลือกวิธีดำเนินการกับเคสที่คล้ายกันด้านบน"
+              ? "ถ้าเป็นเคสเดิม ให้เลือกเคสด้านบน ถ้าไม่ใช่ กดสร้างเคสได้เลย"
               : "เลือกแนวทาง (ถ้าต้องการ)"}
           </legend>
           {(
             [
-              ["new", "ไม่ใช่เรื่องเดียวกัน — สร้างเป็นเคสใหม่"],
               ["link", "เคสเดียวกัน — เชื่อมกับเคสที่เลือก (REL)"],
               ["reuse", "วิธีแก้เหมือนกัน — คัดลอกวิธีแก้จากเคสที่เลือก"],
             ] as const
@@ -613,6 +612,11 @@ export function SimilarityPanel(props: Props) {
                 />
               </label>
             </div>
+          )}
+          {!chosen && (
+            <p className="routing-note">
+              เลือกวงกลม “เลือกเคสนี้” จากรายการด้านบนก่อน แล้วจึงยืนยันตัวเลือก
+            </p>
           )}
           <Button
             type="button"
