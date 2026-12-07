@@ -82,8 +82,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
     [selected, setSelected] = useState<Set<number>>(new Set()),
     [sort, setSort] = useState("sla");
   const [assignmentOpen, setAssignmentOpen] = useState(false);
-  const [assignmentRows, setAssignmentRows] = useState<{ id: number; ticketNo: string; subject: string; state: RoutingState; assignee: string }[]>([]);
-  const [assignmentReason, setAssignmentReason] = useState("");
+  const [assignmentRows, setAssignmentRows] = useState<{ id: number; ticketNo: string; subject: string; state: RoutingState; assignee: string; reason: string }[]>([]);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const searchText = useDebounced(query, 300);
   const requestRef = useRef<AbortController | null>(null);
@@ -114,6 +113,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
         subject: row.subject || "ยังไม่มีหัวข้อ",
         state: await api<RoutingState>(`/tickets/${row.id}/routing`),
         assignee: "",
+        reason: "",
       })));
       setAssignmentRows(loaded);
       setAssignmentOpen(true);
@@ -131,7 +131,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
   }
 
   async function submitAssignments() {
-    if (!assignmentReason.trim() || assignmentRows.some((row) => !row.assignee)) return;
+    if (assignmentRows.some((row) => !row.assignee || !row.reason.trim())) return;
     setAssignmentBusy(true);
     try {
       for (const row of assignmentRows) {
@@ -139,14 +139,13 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
           method: "POST",
           body: JSON.stringify({
             assignee_id: Number(row.assignee),
-            reason: assignmentReason.trim(),
+            reason: row.reason.trim(),
             expected_version: row.state.version,
           }),
         });
       }
       setAssignmentOpen(false);
       setAssignmentRows([]);
-      setAssignmentReason("");
       setSelected(new Set());
       await load();
     } catch (e) {
@@ -545,7 +544,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
               {assignmentOpen && (
                 <section className="surface routing-panel" aria-label="มอบหมายงานหลายเคส">
                   <h2>มอบหมายงานแยกรายเคส</h2>
-                  <p className="routing-note">เลือกผู้รับให้แต่ละเคส สามารถเลือกคนเดิมซ้ำหลายเคสได้</p>
+                  <p className="routing-note">เลือกผู้รับและระบุเหตุผลแยกให้แต่ละเคส สามารถเลือกคนเดิมซ้ำหลายเคสได้</p>
                   {assignmentRows.map((row) => (
                     <label key={row.id}>
                       <strong>{row.ticketNo}</strong> · {row.subject}
@@ -562,14 +561,17 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                           </optgroup>
                         ))}
                       </select>
+                      <textarea
+                        aria-label={`เหตุผลในการมอบหมาย ${row.ticketNo}`}
+                        placeholder="เหตุผลในการมอบหมายเคสนี้"
+                        value={row.reason}
+                        rows={2}
+                        onChange={(event) => setAssignmentRows((current) => current.map((item) => item.id === row.id ? { ...item, reason: event.target.value } : item))}
+                      />
                     </label>
                   ))}
-                  <label>
-                    เหตุผลในการมอบหมายงาน *
-                    <textarea value={assignmentReason} onChange={(event) => setAssignmentReason(event.target.value)} rows={3} />
-                  </label>
                   <div className="routing-actions">
-                    <Button variant="primary" disabled={assignmentBusy || !assignmentReason.trim() || assignmentRows.some((row) => !row.assignee)} onClick={() => void submitAssignments()}>
+                    <Button variant="primary" disabled={assignmentBusy || assignmentRows.some((row) => !row.assignee || !row.reason.trim())} onClick={() => void submitAssignments()}>
                       {assignmentBusy ? "กำลังบันทึก..." : "ยืนยันมอบหมายงาน"}
                     </Button>
                     <Button onClick={() => setAssignmentOpen(false)}>ยกเลิก</Button>
