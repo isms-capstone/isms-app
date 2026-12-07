@@ -95,7 +95,10 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
     if (!selected.size) return;
     setAssignmentBusy(true);
     try {
-      const rows = visibleRows.filter((row) => selected.has(row.id));
+      // Use the loaded page data directly so a selected row is not lost when
+      // filters or pagination update between selecting and opening the panel.
+      const rows = (data?.rows ?? []).filter((row) => selected.has(row.id));
+      if (!rows.length) throw new Error("ไม่พบเคสที่เลือก กรุณาเลือกเคสใหม่อีกครั้ง");
       const loaded = await Promise.all(rows.map(async (row) => ({
         id: row.id,
         ticketNo: row.ticket_no || `#${row.id}`,
