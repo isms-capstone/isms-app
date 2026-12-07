@@ -108,6 +108,12 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
       })));
       setAssignmentRows(loaded);
       setAssignmentOpen(true);
+      requestAnimationFrame(() => {
+        document.querySelector('[aria-label="มอบหมายงานหลายเคส"]')?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "โหลดรายชื่อผู้รับงานไม่สำเร็จ");
     } finally {
