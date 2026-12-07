@@ -499,7 +499,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
             <TableSkeleton />
           ) : (
             <>
-              {view === "all" && selected.size > 0 && (
+              {selected.size > 0 && (
                 <div className="queue-bulk-actions">
                   <Button variant="primary" disabled={assignmentBusy} onClick={() => void openAssignment()}>
                     มอบหมายงาน ({selected.size} เคส)
@@ -520,8 +520,8 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                 }}
                 selected={selected}
                 onSelected={setSelected}
-                onContextMenu={view === "all" ? () => void openAssignment() : undefined}
-                selectable={view === "all"}
+                onContextMenu={() => void openAssignment()}
+                selectable
                 empty={emptyMessage}
               />
               {assignmentOpen && (
