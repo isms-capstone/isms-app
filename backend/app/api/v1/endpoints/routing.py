@@ -265,6 +265,7 @@ def routing_state(db, ticket, user):
     destination = user.id == ticket.assignee_id or service.lead_for(
         db, user, service.route_team(db, ticket)
     )
+    can_assign_same_tier = service.can_assign_same_tier(db, ticket, user)
     state.update(
         eligible_users=eligible,
         permissions={
@@ -274,11 +275,8 @@ def routing_state(db, ticket, user):
             and ticket.current_tier > 0,
             "return_case": active and authorized and destination and latest is not None,
             "assign": active
-            and authorized
-            and (
-                service.lead_for(db, user, service.route_team(db, ticket))
-                or user.id in {ticket.owner_id, ticket.assignee_id}
-            ),
+            and (authorized or can_assign_same_tier)
+            and (service.lead_for(db, user, service.route_team(db, ticket)) or can_assign_same_tier),
             "self_assign": active
             and ticket.assignee_id is None
             and any(

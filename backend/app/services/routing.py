@@ -76,6 +76,10 @@ def route_team(db, ticket, tier=None):
         if catalogue.default_team_id:
             return catalogue.default_team_id
     if tier == ticket.current_tier:
+        # Cases created without a product may still have a team selected.
+        # Prefer that explicit team so same-tier assignment remains available.
+        if ticket.team_id:
+            return ticket.team_id
         member = db.get(User, ticket.assignee_id or ticket.owner_id)
         return member.team_id if member else None
     return None
@@ -103,6 +107,16 @@ def authorize(db, ticket, user):
         return
     raise HTTPException(
         403, "ส่งต่อเคสได้เฉพาะผู้เกี่ยวข้องกับเคสหรือหัวหน้าทีมที่รับผิดชอบ"
+    )
+
+
+def can_assign_same_tier(db, ticket, user):
+    """A support member may redistribute work within the routed team/tier."""
+    return (
+        role(user) in SUPPORT_ROLES
+        and user.is_active
+        and user.team_id == route_team(db, ticket, ticket.current_tier)
+        and user.default_tier == ticket.current_tier
     )
 
 
@@ -375,9 +389,8 @@ def assign(db, ticket_id, body, user, self_assign=False):
         target = target_user(db, ticket, user.id, ticket.current_tier)
     else:
         is_team_lead = lead_for(db, user, route_team(db, ticket))
-        is_current_worker = user.id in {ticket.owner_id, ticket.assignee_id}
-        if not is_team_lead and not is_current_worker:
-            raise HTTPException(403, "มอบหมายได้เฉพาะผู้ดำเนินการปัจจุบันหรือหัวหน้าทีม")
+        if not is_team_lead and not can_assign_same_tier(db, ticket, user):
+            raise HTTPException(403, "มอบหมายได้เฉพาะเจ้าหน้าที่ในทีมและ Tier เดียวกันหรือหัวหน้าทีม")
         # A current worker may redistribute work only within the current tier;
         # escalation to another tier remains a handoff operation.
         if not is_team_lead and body.assignee_id:
