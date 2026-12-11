@@ -36,6 +36,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { useSession } from "@/components/providers/session-provider";
 import { Button, Input, cx } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
+import { enqueueCase, isNetworkError } from "@/lib/offline-cases";
 import {
   channelNames,
   severityNames,
@@ -231,6 +232,16 @@ export function CaptureScreen() {
     }
     setRestorable(null);
   }, [draftKey]);
+  function clearForm() {
+    setSubject("");
+    setDescription("");
+    setChannel("");
+    setFiles([]);
+    setSimilarFeedbackId(null);
+    setSimilarBlocked(false);
+    setSimilarPending(null);
+    startedAt.current = null;
+  }
   function restoreDraft(value: CaptureSnapshot) {
     setContext(value.context);
     setReporter(value.context?.contact?.name ?? "");
@@ -317,21 +328,22 @@ export function CaptureScreen() {
       let feedbackId = similarFeedbackId;
       if (!savedTicketId.current && !draft && similarBlocked && similarPending) {
         // SIM-05: pressing "สร้างเคส" without picking a similar case means "not the same issue".
-        await api(`/tickets/similarity-feedback/${similarPending}`, {
-          method: "POST",
-          body: JSON.stringify({ decision: "new", chosen_ticket_id: null, ticket_id: null, reuse_values: null }),
-        });
-        feedbackId = similarPending;
+        try {
+          await api(`/tickets/similarity-feedback/${similarPending}`, {
+            method: "POST",
+            body: JSON.stringify({ decision: "new", chosen_ticket_id: null, ticket_id: null, reuse_values: null }),
+          });
+          feedbackId = similarPending;
+        } catch (e) {
+          // Offline: the queued case is decided again when it is sent (kept as a draft if needed).
+          if (!isNetworkError(e)) throw e;
+          feedbackId = null;
+        }
         setSimilarFeedbackId(similarPending);
         setSimilarBlocked(false);
         setSimilarPending(null);
       }
-      const ticketId =
-        savedTicketId.current ??
-        (
-          await api<TicketType>("/tickets", {
-            method: "POST",
-            body: JSON.stringify({
+      const body = {
               save_as_draft: draft,
               similarity_feedback_id: draft ? similarFeedbackId : feedbackId,
               capture_seconds:
@@ -356,9 +368,26 @@ export function CaptureScreen() {
               department_id: department ? Number(department) : null,
               course_or_exam_id: course ? Number(course) : null,
               ...categories,
-            }),
-          })
-        ).id;
+            };
+      let ticketId = savedTicketId.current;
+      if (ticketId === null) {
+        try {
+          ticketId = (
+            await api<TicketType>("/tickets", { method: "POST", body: JSON.stringify(body) })
+          ).id;
+        } catch (e) {
+          if (!isNetworkError(e) || !session) throw e;
+          // NFR-04: no signal. Keep the case in this browser; OfflineSync sends it when back online.
+          enqueueCase(session.id, body, files.length);
+          forgetDraft();
+          clearForm();
+          setMessage(
+            "ยังไม่มีสัญญาณ บันทึกเคสไว้ในเครื่องแล้ว ระบบจะส่งเข้าให้อัตโนมัติเมื่อกลับมาออนไลน์" +
+              (files.length ? ` · ไฟล์แนบ ${files.length} ไฟล์ยังไม่ถูกเก็บ กรุณาแนบในหน้าเคสหลังส่งสำเร็จ` : ""),
+          );
+          return;
+        }
+      }
       savedTicketId.current = ticketId;
       for (const file of files) {
         const body = new FormData();
