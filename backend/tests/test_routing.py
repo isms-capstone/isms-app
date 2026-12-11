@@ -848,3 +848,15 @@ def test_status_change_by_uninvolved_user_names_the_right_action(routing):
                               json={"reported_at": "2026-12-01T09:00:00+07:00"})
     assert reported.status_code == 403
     assert "แก้เวลาที่ลูกค้าแจ้ง" in reported.json()["detail"]
+
+
+def test_lifecycle_options_hide_status_actions_from_uninvolved_users(routing):
+    """Buttons must match what PATCH /status allows, so nobody clicks into a 403."""
+    r = routing
+    case = r.create()
+    r.login("peer")
+    options = r.client.get(f"/api/v1/tickets/{case}/lifecycle-options")
+    assert options.status_code == 200
+    assert options.json()["actions"] == []
+    r.login("owner")
+    assert r.client.get(f"/api/v1/tickets/{case}/lifecycle-options").json()["actions"]

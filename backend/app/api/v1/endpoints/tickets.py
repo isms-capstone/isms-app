@@ -956,6 +956,10 @@ def lifecycle_options(ticket_id: int, db: Session = Depends(get_db), user: User 
     from app.services.lifecycle import CLOSING_STATUSES
     if role == 'Developer':
         actions = [action for action in actions if action not in CLOSING_STATUSES]
+    # Offer only what PATCH /status will accept (same rule as editable_ticket): someone who has
+    # already passed the case on, or only views it, should not see buttons that end in 403.
+    if role != 'Admin' and user.id not in (row.created_by_id, row.owner_id, row.assignee_id):
+        actions = []
     def choices(model, *filters):
         return [{'id': record.id, 'name': getattr(record, 'name', None) or record.username}
                 for record in db.scalars(select(model).where(*filters)).all()]

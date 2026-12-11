@@ -7,12 +7,21 @@ from app.api.v1.endpoints.customers import get_record
 from app.api.v1.endpoints.product_configuration import product_case_options
 from app.api.v1.endpoints.tickets import capture_values, commit_edit
 from app.db.models.customer_context import ExamWindow
-from app.db.models.master_data import CauseCode, SolutionCode, TicketType
+from app.db.models.customer import Contact, Organization
+from app.db.models.master_data import (
+    CauseCode,
+    Module,
+    ProblemType,
+    ServiceStage,
+    SolutionCode,
+    Symptom,
+    TicketType,
+)
 from app.db.models.product import ProductInstance
 from app.db.models.ticket import Ticket
 from app.db.models.ticket_attachment import TicketAttachment
 from app.db.models.ticket_history import TicketStatusHistory
-from app.db.models.user import User
+from app.db.models.user import Team, User
 from app.db.models.work_category import (
     CategoryUsage,
     TicketAudit,
@@ -138,7 +147,63 @@ def timeline(ticket_id: int, db: Session = Depends(get_db), offset: int = Query(
         prefix, _, number = str(event['id']).partition('-')
         return event['created_at'], prefix, int(number) if number.isdigit() else 0
     events.sort(key=event_order)
-    return {'items': events[offset:offset + limit], 'total': len(events)}
+    page = events[offset:offset + limit]
+    add_display_names(db, page, actors)
+    return {'items': page, 'total': len(events)}
+
+
+# Audit changes store ids; staff need names. Map each id field to the record holding its label.
+_NAMED_FIELDS = {
+    'product_instance_id': (ProductInstance, 'name'), 'module_id': (Module, 'name'),
+    'category_id': (ProblemType, 'name'), 'symptom_id': (Symptom, 'name'),
+    'service_stage_id': (ServiceStage, 'name'), 'ticket_type_id': (TicketType, 'name'),
+    'root_cause_code_id': (CauseCode, 'name'), 'resolution_code_id': (SolutionCode, 'name'),
+    'organization_id': (Organization, 'name'), 'contact_id': (Contact, 'name'),
+    'team_id': (Team, 'name'), 'related_ticket_id': (Ticket, 'ticket_no'),
+    'master_ticket_id': (Ticket, 'ticket_no'), 'chosen_ticket_id': (Ticket, 'ticket_no'),
+    'source_ticket_id': (Ticket, 'ticket_no'),
+}
+_USER_FIELDS = {'assignee_id', 'owner_id'}
+
+
+def add_display_names(db, events, actors):
+    """Add `display` = {field: {old, new}} with readable names beside the raw audit values."""
+    wanted: dict[str, set[int]] = {}
+    for event in events:
+        for key, change in (event.get('changes') or {}).items():
+            values = [change.get('old'), change.get('new')] if isinstance(change, dict) else [change]
+            if key in _NAMED_FIELDS:
+                wanted.setdefault(key, set()).update(v for v in values if isinstance(v, int))
+    names: dict[str, dict[int, str]] = {}
+    for key, ids in wanted.items():
+        model, column = _NAMED_FIELDS[key]
+        if ids:
+            names[key] = {row.id: getattr(row, column) for row in db.scalars(select(model).where(model.id.in_(ids)))}
+
+    def label(key, value):
+        if value is None or value == '':
+            return None
+        if key in _USER_FIELDS and isinstance(value, int):
+            return actors.get(value, f'ผู้ใช้ #{value}')
+        if key == 'current_tier':
+            return f'Tier {value}'
+        if key in names and isinstance(value, int):
+            return names[key].get(value, f'#{value}')
+        return None
+
+    for event in events:
+        display = {}
+        for key, change in (event.get('changes') or {}).items():
+            if isinstance(change, dict) and 'new' in change:
+                old, new = label(key, change.get('old')), label(key, change.get('new'))
+                if old is not None or new is not None:
+                    display[key] = {'old': old, 'new': new}
+            else:
+                value = label(key, change)
+                if value is not None:
+                    display[key] = value
+        if display:
+            event['display'] = display
 
 
 @router.get('/categorization/options')
