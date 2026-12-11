@@ -833,3 +833,18 @@ def test_handoff_and_return_notify_the_new_assignee(routing):
             RoutingNotification.ticket_id == case, RoutingNotification.kind == "case_assigned")).all()
         assert [n.recipient_id for n in notes] == [r.ids["specialist"]]
         assert "ส่งต่อมาให้คุณ" in notes[0].message
+
+
+def test_status_change_by_uninvolved_user_names_the_right_action(routing):
+    """A refused status change must not be reported as a refused report-time edit."""
+    r = routing
+    case = r.create()
+    r.login("peer")
+    status = r.client.patch(f"/api/v1/tickets/{case}/status", json={"status": "PENDING_CUSTOMER"})
+    assert status.status_code == 403
+    assert "เปลี่ยนสถานะ" in status.json()["detail"]
+    assert "เวลาที่ลูกค้าแจ้ง" not in status.json()["detail"]
+    reported = r.client.patch(f"/api/v1/tickets/{case}/reported-at",
+                              json={"reported_at": "2026-12-01T09:00:00+07:00"})
+    assert reported.status_code == 403
+    assert "แก้เวลาที่ลูกค้าแจ้ง" in reported.json()["detail"]

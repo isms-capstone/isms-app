@@ -84,24 +84,21 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [assignmentRows, setAssignmentRows] = useState<{ id: number; ticketNo: string; subject: string; state: RoutingState; assignee: string; reason: string }[]>([]);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
   const searchText = useDebounced(query, 300);
   const requestRef = useRef<AbortController | null>(null);
   const [mountedAt] = useState(() => new Date(preview ? previewNow : Date.now()));
   const now = updated || mountedAt;
   const withDrafts = view === "work" && !product;
-  const tierGroups = (state: RoutingState) =>
-    Array.from(
-      state.eligible_users.reduce((groups, user) => {
-        const list = groups.get(user.default_tier) ?? [];
-        list.push(user);
-        groups.set(user.default_tier, list);
-        return groups;
-      }, new Map<number, typeof state.eligible_users>()),
-    ).sort(([a], [b]) => b - a);
+  // Assignment (POST /assign) only accepts someone in the case's current tier;
+  // moving a case to another tier goes through handoff/return on the case page.
+  const sameTierUsers = (state: RoutingState) =>
+    state.eligible_users.filter((user) => user.default_tier === state.tier);
 
   async function openAssignment() {
     if (!selected.size) return;
     setAssignmentBusy(true);
+    setAssignmentError("");
     try {
       // Use the loaded page data directly so a selected row is not lost when
       // filters or pagination update between selecting and opening the panel.
@@ -124,7 +121,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
         });
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "โหลดรายชื่อผู้รับงานไม่สำเร็จ");
+      setAssignmentError(e instanceof Error ? e.message : "โหลดรายชื่อผู้รับงานไม่สำเร็จ");
     } finally {
       setAssignmentBusy(false);
     }
@@ -133,24 +130,39 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
   async function submitAssignments() {
     if (assignmentRows.some((row) => !row.assignee || !row.reason.trim())) return;
     setAssignmentBusy(true);
+    setAssignmentError("");
+    const done = new Set<number>();
     try {
       for (const row of assignmentRows) {
-        await api(`/tickets/${row.id}/assign`, {
-          method: "POST",
-          body: JSON.stringify({
-            assignee_id: Number(row.assignee),
-            reason: row.reason.trim(),
-            expected_version: row.state.version,
-          }),
-        });
+        try {
+          await api(`/tickets/${row.id}/assign`, {
+            method: "POST",
+            body: JSON.stringify({
+              assignee_id: Number(row.assignee),
+              reason: row.reason.trim(),
+              expected_version: row.state.version,
+            }),
+          });
+          done.add(row.id);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "มอบหมายงานไม่สำเร็จ";
+          const finished = assignmentRows.filter((item) => done.has(item.id)).map((item) => item.ticketNo);
+          setAssignmentError(
+            `${row.ticketNo}: ${message}` +
+              (finished.length ? ` (มอบหมายสำเร็จแล้ว: ${finished.join(", ")})` : ""),
+          );
+          return;
+        }
       }
       setAssignmentOpen(false);
-      setAssignmentRows([]);
       setSelected(new Set());
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "มอบหมายงานไม่สำเร็จ");
     } finally {
+      // Keep only the cases that still need assigning, so a retry never repeats a finished one.
+      setAssignmentRows((current) => (done.size === current.length ? [] : current.filter((item) => !done.has(item.id))));
+      if (done.size) {
+        setSelected((current) => new Set([...current].filter((id) => !done.has(id))));
+        await load();
+      }
       setAssignmentBusy(false);
     }
   }
@@ -524,6 +536,9 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                   <Button onClick={() => setSelected(new Set())}>ยกเลิกการเลือก</Button>
                 </div>
               )}
+              {assignmentError && !assignmentOpen && (
+                <p role="alert" className="form-error">{assignmentError}</p>
+              )}
               <CaseTable
                 rows={visibleRows}
                 total={preview ? undefined : data.total}
@@ -544,7 +559,11 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
               {assignmentOpen && (
                 <section className="surface routing-panel" aria-label="มอบหมายงานหลายเคส">
                   <h2>มอบหมายงานแยกรายเคส</h2>
-                  <p className="routing-note">เลือกผู้รับและระบุเหตุผลแยกให้แต่ละเคส สามารถเลือกคนเดิมซ้ำหลายเคสได้</p>
+                  <p className="routing-note">
+                    เลือกผู้รับใน Tier เดียวกับเคสและระบุเหตุผลแยกให้แต่ละเคส สามารถเลือกคนเดิมซ้ำหลายเคสได้ ·
+                    ถ้าต้องส่งไป Tier อื่น ให้ใช้ปุ่ม &ldquo;ส่งต่อ&rdquo; ในหน้าเคส
+                  </p>
+                  {assignmentError && <p role="alert" className="form-error">{assignmentError}</p>}
                   {assignmentRows.map((row) => (
                     <label key={row.id}>
                       <strong>{row.ticketNo}</strong> · {row.subject}
@@ -552,14 +571,14 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                         value={row.assignee}
                         onChange={(event) => setAssignmentRows((current) => current.map((item) => item.id === row.id ? { ...item, assignee: event.target.value } : item))}
                       >
-                        <option value="">เลือกผู้รับงาน</option>
-                        {tierGroups(row.state).map(([tier, users]) => (
-                          <optgroup key={tier} label={tierLabel(tier)}>
-                            {users.map((user) => (
-                              <option key={user.id} value={user.id}>{user.name}</option>
-                            ))}
-                          </optgroup>
-                        ))}
+                        <option value="">
+                          {sameTierUsers(row.state).length ? "เลือกผู้รับงาน" : `ไม่มีผู้รับใน ${tierLabel(row.state.tier)}`}
+                        </option>
+                        <optgroup label={tierLabel(row.state.tier)}>
+                          {sameTierUsers(row.state).map((user) => (
+                            <option key={user.id} value={user.id}>{user.name}</option>
+                          ))}
+                        </optgroup>
                       </select>
                       <textarea
                         aria-label={`เหตุผลในการมอบหมาย ${row.ticketNo}`}
@@ -574,7 +593,7 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                     <Button variant="primary" disabled={assignmentBusy || assignmentRows.some((row) => !row.assignee || !row.reason.trim())} onClick={() => void submitAssignments()}>
                       {assignmentBusy ? "กำลังบันทึก..." : "ยืนยันมอบหมายงาน"}
                     </Button>
-                    <Button onClick={() => setAssignmentOpen(false)}>ยกเลิก</Button>
+                    <Button onClick={() => { setAssignmentOpen(false); setAssignmentError(""); }}>ยกเลิก</Button>
                   </div>
                 </section>
               )}
