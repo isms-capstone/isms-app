@@ -16,9 +16,9 @@ export function AppShell({
   const [open, setOpen] = useState(false),
     [collapsed, setCollapsed] = useState(false);
   const { session, preview, loading } = useSession();
-  const toggle = () => {
-    if (window.innerWidth < 1000) setOpen((v) => !v);
-    else setCollapsed((v) => !v);
+  const openSidebar = () => {
+    if (window.innerWidth < 1000) setOpen(true);
+    else setCollapsed(false);
   };
   if (loading || !session)
     return (
@@ -38,7 +38,7 @@ export function AppShell({
         counts={counts}
       />
       <div className="app-main">
-        <TopBar title={title} onToggle={toggle} />
+        <TopBar title={title} onOpenSidebar={openSidebar} />
         {preview && (
           <div className="preview-banner">
             DESIGN PREVIEW · ข้อมูลตัวอย่างสำหรับตรวจหน้าตา

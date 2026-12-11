@@ -92,6 +92,20 @@ summary:focus-visible {
   outline: 2px solid var(--muted);
   outline-offset: 3px;
 }
+/* Design-system text fields draw their own focus border on the outer box;
+   the global ring above would add a second line inside it while typing. */
+:is(
+    .gd-TextInput__input,
+    .gd-TextInput__contentTextarea,
+    .gd-SecureInput__input,
+    .gd-Search__input,
+    .gd-Autocomplete__input,
+    .gd-InputText__input,
+    .gd-InputTextarea__textarea,
+    .gd-EmphasizedInput__input
+  ):is(:focus, :focus-visible) {
+  outline: none;
+}
 button,
 input,
 select,
@@ -628,6 +642,23 @@ textarea:focus {
 }
 .sidebar-collapsed .app-main {
   margin-left: 0;
+}
+/* Top-bar button that brings the sidebar back; same chevron button as the
+   sidebar's own collapse control, shown only while the sidebar is hidden. */
+.sidebar-reopen {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-8, 8px);
+  color: var(--muted);
+  cursor: pointer;
+}
+.sidebar-reopen:hover {
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: var(--ink);
+}
+.sidebar-collapsed .sidebar-reopen {
+  display: inline-flex;
 }
 .sidebar-backdrop {
   display: none;
@@ -2466,6 +2497,9 @@ textarea:focus {
   }
   .global-search {
     display: none;
+  }
+  .sidebar-reopen {
+    display: inline-flex;
   }
   .page-content {
     padding: 22px 20px;
