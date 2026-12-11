@@ -133,7 +133,7 @@ test("preview: SLA ordering, filters, keyboard drawer, navigation and responsive
     });
   }
   await page
-    .getByRole("button", { name: "เปิดหรือปิดเมนู", exact: true })
+    .getByRole("button", { name: "แสดงเมนู", exact: true })
     .click();
   await page.getByRole("link", { name: /^งานของฉัน/ }).click();
   await expect(page.locator(".case-table tbody tr")).toHaveCount(6);
