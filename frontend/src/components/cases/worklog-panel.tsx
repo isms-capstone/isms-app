@@ -17,7 +17,10 @@ type TimelineEvent = {
   channel?: string | null;
   changes?: Record<string, unknown>;
   details?: Record<string, unknown>;
+  /** Names the server resolved for id fields (assignee, team, product …). */
+  display?: Record<string, DisplayPair | string>;
 };
+type DisplayPair = { old: string | null; new: string | null };
 const labels: Record<string, string> = {
   internal_note: "บันทึกภายใน",
   public_reply: "ข้อความถึงลูกค้า",
@@ -92,6 +95,42 @@ const deliveryLabels: Record<string, string> = {
   "email+portal": "ส่งอีเมลและแจ้งในศูนย์ช่วยเหลือแล้ว",
   manual_follow_up: "ไม่มีช่องทางอัตโนมัติ — ทีมต้องแจ้งลูกค้าเอง",
 };
+
+const impactLabels: Record<string, string> = {
+  organization: "ทั้งองค์กร / ทั้งห้องสอบ",
+  group: "บางกลุ่ม / บางรายวิชา",
+  single_user: "ผู้ใช้รายเดียว",
+  non_disruptive: "คำถาม / คำขอที่ไม่กระทบการใช้งาน",
+};
+const decisionLabels: Record<string, string> = {
+  reuse: "ใช้วิธีแก้เดิม",
+  link: "ผูกกับรายการเดิม",
+  new: "เปิดสอบสวนใหม่",
+};
+
+/** Show an audit value the way staff talk about it, never as a raw id or code. */
+function readable(key: string, value: unknown, name?: string | null): string {
+  if (name) return name;
+  if (value == null || value === "") return "—";
+  if (typeof value === "boolean") {
+    return key === "is_exam_window"
+      ? value ? "ระหว่างสอบจริง" : "นอกช่วงสอบ"
+      : value ? "ใช่" : "ไม่ใช่";
+  }
+  if (typeof value === "string") {
+    const map: Record<string, Record<string, string>> = {
+      status: statusNames,
+      channel: channelNames,
+      impact_scope: impactLabels,
+      decision: decisionLabels,
+      relationship_type: relationshipTypes,
+      delivery_status: deliveryLabels,
+    };
+    return map[key]?.[value] ?? value;
+  }
+  if (Array.isArray(value)) return value.map(String).join(", ");
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
 
 export function WorklogPanel({
   ticket,
@@ -257,8 +296,11 @@ export function WorklogPanel({
                 <details>
                   <summary className="timeline-detail-trigger">{relationshipEvents[event.kind] ? "ดูรายละเอียด" : "ค่าเดิม / ค่าใหม่"}</summary>
                   <dl>
-                    {Object.entries(event.changes).map(([key, change]) => {
+                    {Object.entries(event.changes)
+                      .filter(([, change]) => !(Array.isArray(change) && change.length === 0))
+                      .map(([key, change]) => {
                       const pair = change as { old: unknown; new: unknown };
+                      const shown = event.display?.[key];
                       return (
                         <div key={key}>
                           <dt>{fieldLabels[key] || key}</dt>
@@ -267,14 +309,13 @@ export function WorklogPanel({
                             typeof pair === "object" &&
                             "new" in pair ? (
                               <>
-                                {pair.old == null || pair.old === "" ? "—" : String(pair.old)} →{" "}
-                                {pair.new == null || pair.new === "" ? "—" : String(pair.new)}
+                                {readable(key, pair.old, (shown as DisplayPair | undefined)?.old)} →{" "}
+                                {readable(key, pair.new, (shown as DisplayPair | undefined)?.new)}
                               </>
+                            ) : typeof shown === "string" ? (
+                              shown
                             ) : (
-                              typeof change === "string"
-                                ? key === "relationship_type" ? relationshipTypes[change] ?? change
-                                  : key === "delivery_status" ? deliveryLabels[change] ?? change : change
-                                : change == null ? "–" : JSON.stringify(change)
+                              readable(key, change)
                             )}
                           </dd>
                         </div>

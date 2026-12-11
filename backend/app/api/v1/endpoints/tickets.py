@@ -390,7 +390,7 @@ def create_follow_up(ticket_id: int, body: TicketFollowUp, db: Session = Depends
     return ticket
 
 
-def editable_ticket(db, ticket_id, user, draft_only=False):
+def editable_ticket(db, ticket_id, user, draft_only=False, action='แก้ไขหรือเปลี่ยนสถานะเคส'):
     ticket = db.scalar(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
     if ticket is None:
         raise HTTPException(404, 'ไม่พบเคส')
@@ -402,7 +402,7 @@ def editable_ticket(db, ticket_id, user, draft_only=False):
     else:
         role = user.role.name if user.role else None
         if role != 'Admin' and user.id not in (ticket.created_by_id, ticket.owner_id, ticket.assignee_id):
-            raise HTTPException(403, 'แก้เวลาที่ลูกค้าแจ้งได้เฉพาะผู้สร้าง เจ้าของเคส หรือผู้ดำเนินการ')
+            raise HTTPException(403, f'{action}ได้เฉพาะผู้สร้าง เจ้าของเคส หรือผู้ดำเนินการ')
     return ticket
 
 
@@ -634,7 +634,7 @@ def edit_ticket_details(
 @router.patch('/tickets/{ticket_id}/reported-at', response_model=TicketOut)
 def edit_reported_time(ticket_id: int, body: ReportedTimeUpdate, db: Session = Depends(get_db),
                        user: User = Depends(require_capture)):
-    ticket = editable_ticket(db, ticket_id, user)
+    ticket = editable_ticket(db, ticket_id, user, action='แก้เวลาที่ลูกค้าแจ้ง')
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     reported = body.reported_at.astimezone(timezone.utc).replace(tzinfo=None)
     if reported > now or reported < now - timedelta(days=7):
@@ -956,6 +956,10 @@ def lifecycle_options(ticket_id: int, db: Session = Depends(get_db), user: User 
     from app.services.lifecycle import CLOSING_STATUSES
     if role == 'Developer':
         actions = [action for action in actions if action not in CLOSING_STATUSES]
+    # Offer only what PATCH /status will accept (same rule as editable_ticket): someone who has
+    # already passed the case on, or only views it, should not see buttons that end in 403.
+    if role != 'Admin' and user.id not in (row.created_by_id, row.owner_id, row.assignee_id):
+        actions = []
     def choices(model, *filters):
         return [{'id': record.id, 'name': getattr(record, 'name', None) or record.username}
                 for record in db.scalars(select(model).where(*filters)).all()]

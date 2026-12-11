@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
+import { OfflineSync } from "./offline-sync";
 import { useSession } from "@/components/providers/session-provider";
 import { cx } from "@/components/ui/primitives";
 export function AppShell({
@@ -16,9 +17,9 @@ export function AppShell({
   const [open, setOpen] = useState(false),
     [collapsed, setCollapsed] = useState(false);
   const { session, preview, loading } = useSession();
-  const toggle = () => {
-    if (window.innerWidth < 1000) setOpen((v) => !v);
-    else setCollapsed((v) => !v);
+  const openSidebar = () => {
+    if (window.innerWidth < 1000) setOpen(true);
+    else setCollapsed(false);
   };
   if (loading || !session)
     return (
@@ -38,7 +39,8 @@ export function AppShell({
         counts={counts}
       />
       <div className="app-main">
-        <TopBar title={title} onToggle={toggle} />
+        <TopBar title={title} onOpenSidebar={openSidebar} />
+        <OfflineSync />
         {preview && (
           <div className="preview-banner">
             DESIGN PREVIEW · ข้อมูลตัวอย่างสำหรับตรวจหน้าตา

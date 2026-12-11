@@ -84,7 +84,7 @@ export function Notifications() {
         onClick={() => setOpen(!open)}
       >
         <Bell size={19} />
-        {unread > 0 && <span className="routing-notice-count">{unread}</span>}
+        {unread > 0 && <span className="routing-notice-count">{unread > 99 ? "99+" : unread}</span>}
       </Button>
       {open && (
         <section

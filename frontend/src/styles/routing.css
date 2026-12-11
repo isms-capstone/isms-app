@@ -273,16 +273,32 @@
 .routing-notifications {
   position: relative;
 }
+/* The badge sits on the bell's top-right corner of the button, not over the
+   icon: anchor it to the button rather than the design-system label span. */
+.routing-notifications > .ui-button {
+  position: relative;
+  overflow: visible;
+}
+.routing-notifications > .ui-button .gd-Button__label {
+  position: static;
+}
 .routing-notice-count {
   position: absolute;
-  right: -4px;
-  top: -3px;
-  border-radius: 12px;
-  background: #9e2a2b;
-  color: white;
+  right: -3px;
+  top: -2px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  border: 2px solid #ffffff;
+  background: #ef4444;
+  color: #ffffff;
   font-size: 10px;
-  padding: 1px 5px;
-  min-width: 16px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
 }
 .routing-notice-popover {
   position: absolute;

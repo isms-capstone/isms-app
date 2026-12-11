@@ -7,6 +7,7 @@ from app.db.session import get_db
 from app.db.models.user import User
 from app.core import security
 from app.core.config import settings
+from app.services import login_throttle
 from app.schemas.token import Token, RefreshTokenRequest
 
 router = APIRouter()
@@ -16,8 +17,10 @@ def login_for_access_token(
     db: Session = Depends(get_db),
     form_data: OAuth2PasswordRequestForm = Depends()
 ):
+    login_throttle.check(db, form_data.username)
     user = db.query(User).filter(User.username == form_data.username).first()
     if not user or not security.verify_password(form_data.password, user.hashed_password):
+        login_throttle.record_failure(db, form_data.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
@@ -29,9 +32,10 @@ def login_for_access_token(
             detail="บัญชีนี้ถูกระงับการใช้งาน"
         )
 
+    login_throttle.reset(db, form_data.username)
     access_token = security.create_access_token(subject=user.username)
     refresh_token = security.create_refresh_token(subject=user.username)
-    
+
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,

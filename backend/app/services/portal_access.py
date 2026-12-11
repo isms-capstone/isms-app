@@ -106,7 +106,8 @@ def visible_cases(contact):
 
 def throttle_directory_request(db, key, login, now, per_account_limit=3):
     window = int(now.replace(tzinfo=timezone.utc).timestamp()) // 60
-    db.execute(delete(PortalLoginThrottle).where(PortalLoginThrottle.window < window - 2))
+    # Keep 10 minutes: staff sign-in limits (login_throttle) share this table and look back 5.
+    db.execute(delete(PortalLoginThrottle).where(PortalLoginThrottle.window < window - 10))
     for bucket, limit in (("all", 120), (f"{key}:{login}", per_account_limit)):
         bucket_key = hashlib.sha256(bucket.encode()).hexdigest()
         try:
