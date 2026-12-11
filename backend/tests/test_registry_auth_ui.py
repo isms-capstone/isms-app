@@ -56,3 +56,36 @@ def test_actual_login_jwt_rbac_and_ui_assets(authenticated_app):
     assert client.get('/api/v1/registry/session', headers=tokens['qa-admin']).json()['can_edit_products'] is True
     assert client.get('/api/v1/customers/autocomplete?q=TU', headers=tokens['qa-agent']).json()[0]['organization']['name'] == 'TU'
     assert client.get('/api/v1/products', headers={'Authorization': 'Bearer malformed'}).status_code == 401
+
+
+def test_staff_login_locks_after_five_failures_and_resets_on_success(authenticated_app):
+    """NFR-07: repeated wrong passwords are refused with 429; a good login clears the count."""
+    client = authenticated_app
+    login = lambda pw, user='qa-agent': client.post('/api/v1/auth/login', data={'username': user, 'password': pw})
+    for _ in range(4):
+        assert login('wrong').status_code == 401
+    assert login('test-only-password').status_code == 200  # success resets the counter
+    for _ in range(5):
+        assert login('wrong').status_code == 401
+    locked = login('test-only-password')
+    assert locked.status_code == 429  # even the right password waits while locked
+    assert locked.headers['Retry-After'] == '300'
+    # Other accounts are not affected.
+    assert login('test-only-password', 'qa-admin').status_code == 200
+
+
+def test_staff_login_lock_expires_after_five_minutes(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from fastapi import HTTPException
+    from app.services import login_throttle
+    engine = create_engine(f'sqlite:///{(tmp_path / "throttle.sqlite").as_posix()}')
+    Base.metadata.create_all(engine)
+    start = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+    with sessionmaker(bind=engine)() as db:
+        for _ in range(5):
+            login_throttle.record_failure(db, 'someone', start)
+        with pytest.raises(HTTPException) as refused:
+            login_throttle.check(db, 'someone', start + timedelta(minutes=4))
+        assert refused.value.status_code == 429
+        login_throttle.check(db, 'someone', start + timedelta(minutes=5))  # window passed: allowed
+    engine.dispose()
