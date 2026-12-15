@@ -1,8 +1,8 @@
 # Environment variables (CRITICAL: NEVER COMMIT REAL SECRETS)
 .env
-.env.local
-.env.*.local
+.env.*
 *.env
+!.env.example
 
 # Dependencies
 node_modules/
@@ -10,11 +10,19 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+.pythainlp-data/
+backend/tests/ui-output/
 
 # Build outputs
 dist/
 build/
+.next/
+.next-*/
+*.tsbuildinfo
+frontend/playwright-report/
+frontend/test-results/
 *.egg-info/
+tmp/
 
 # IDE & OS
 .vscode/
