@@ -210,3 +210,62 @@ def test_attachment_retry_keeps_case_without_duplicate_worklog(capture, monkeypa
         assert db.scalar(select(func.count()).select_from(Ticket).where(Ticket.id == ticket_id)) == 1
         assert db.scalar(select(func.count()).select_from(TicketWorklog).where(TicketWorklog.ticket_id == ticket_id)) == 1
         assert db.scalar(select(func.count()).select_from(TicketAttachment).where(TicketAttachment.ticket_id == ticket_id)) == 1
+
+
+def test_admin_can_list_and_requeue_failed_line_message(capture, monkeypatch):
+    from fastapi import status
+
+    client, _, factory, _, _ = capture
+    failed_id = f'failed-{uuid4()}'
+    with factory() as db:
+        failed = ChannelMessage(channel='line', event_id=failed_id, source_id='U_REDACTED',
+            source_type='user', direction='out', message_type='text', body='retry this reply',
+            metadata_json={'retry_key': 'stable-retry-key', 'private': 'not returned'},
+            status='failed', attempts=5, last_error='content API error', created_at=datetime.utcnow())
+        queued = ChannelMessage(channel='line', event_id=f'queued-{uuid4()}', direction='out',
+            message_type='text', body='reply', metadata_json={'retry_key': 'stable-key'},
+            status='queued', attempts=0, created_at=datetime.utcnow())
+        db.add_all([failed, queued]); db.commit(); failed_id = failed.id
+
+    listed = client.get('/api/v1/admin/line-messages/failed')
+    assert listed.status_code == 200
+    page = listed.json()
+    assert page['total'] == 1 and len(page['items']) == 1
+    assert page['items'][0]['id'] == failed_id
+    assert page['items'][0]['attempts'] == 5
+    assert page['items'][0]['last_error'] == 'content API error'
+    assert 'metadata_json' not in page['items'][0] and 'source_id' not in page['items'][0]
+
+    retried = client.post(f'/api/v1/admin/line-messages/{failed_id}/retry')
+    assert retried.status_code == status.HTTP_202_ACCEPTED, retried.text
+    assert retried.json() == {'id': failed_id, 'status': 'queued'}
+    with factory() as db:
+        row = db.get(ChannelMessage, failed_id)
+        assert row.status == 'queued' and row.attempts == 0
+        assert row.next_attempt_at is None and row.last_error is None and row.processed_at is None
+        assert row.metadata_json['retry_key'] == 'stable-retry-key'
+
+    sent = []
+    monkeypatch.setattr('app.services.line_client.push', lambda recipient, text, *, retry_key=None:
+        sent.append((recipient, text, retry_key)))
+    with factory() as db:
+        assert process_one(db) is True
+        row = db.get(ChannelMessage, failed_id)
+        assert row.status == 'done' and row.attempts == 0 and row.processed_at is not None
+    assert sent == [('U_REDACTED', 'retry this reply', 'stable-retry-key')]
+    assert client.get('/api/v1/admin/line-messages/failed').json()['total'] == 0
+    assert client.post(f'/api/v1/admin/line-messages/{failed_id}/retry').status_code == 409
+
+
+def test_non_admin_cannot_view_or_retry_failed_line_message(capture):
+    client, app, factory, _, _ = capture
+    from app.api.deps import get_current_user
+    with factory() as db:
+        row = ChannelMessage(channel='line', event_id=f'failed-{uuid4()}', direction='out',
+            message_type='text', body='reply', status='failed', attempts=5, created_at=datetime.utcnow())
+        db.add(row); db.commit(); message_id = row.id
+    from types import SimpleNamespace
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=999, role=SimpleNamespace(name='Agent'))
+    assert client.get('/api/v1/admin/line-messages/failed').status_code == 403
+    assert client.post(f'/api/v1/admin/line-messages/{message_id}/retry').status_code == 403

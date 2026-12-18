@@ -89,3 +89,5 @@ api_router.include_router(adoption_router)
 
 from app.api.v1.endpoints.line_webhook import router as line_webhook_router
 api_router.include_router(line_webhook_router)
+from app.api.v1.endpoints.line_admin import router as line_admin_router
+api_router.include_router(line_admin_router)

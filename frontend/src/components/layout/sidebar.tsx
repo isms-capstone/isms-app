@@ -19,6 +19,7 @@ import {
   Clock3,
   Zap,
   History,
+  MessageSquareWarning,
   ChevronsLeft,
   Megaphone,
   ChevronsUpDown,
@@ -161,6 +162,7 @@ export function Sidebar({
               { label: "การส่งต่อเคส (Tier)", path: "/routing/admin", icon: GitBranch },
               { label: "กฎอัตโนมัติ", path: "/administration/automation", icon: Zap },
               { label: "ประวัติการแก้ไขข้อมูล", path: "/administration/audit-log", icon: History },
+              { label: "ข้อความ LINE ที่ล้มเหลว", path: "/administration/line-messages", icon: MessageSquareWarning },
             ],
           },
         ]
