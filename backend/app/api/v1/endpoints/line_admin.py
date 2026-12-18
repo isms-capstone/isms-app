@@ -1,4 +1,7 @@
 """Admin actions for failed LINE inbox/outbox messages."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -7,9 +10,47 @@ from app.api.deps import RoleChecker
 from app.db.models.channel_message import ChannelMessage
 from app.db.models.ticket import Ticket
 from app.db.session import get_db
+from app.services import line_client
+from app.services.line_client import LineClientError
 
 router = APIRouter(prefix="/admin/line-messages", tags=["Admin - LINE"])
 admin = RoleChecker(["Admin"])
+
+
+@router.get("/quota", dependencies=[Depends(admin)])
+def get_line_message_quota():
+    """Fetch LINE's current monthly target and usage using the server token."""
+    try:
+        # Fetch concurrently so the page does not pay both API timeouts in series.
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            limit_future = executor.submit(line_client.message_quota)
+            usage_future = executor.submit(line_client.message_quota_consumption)
+            limit = limit_future.result()
+            usage = usage_future.result()
+    except (LineClientError, ValueError) as exc:
+        # Do not expose LINE response details or credentials to the browser.
+        raise HTTPException(status_code=502, detail="ดึงข้อมูลโควตาจาก LINE ไม่สำเร็จ") from exc
+
+    if not isinstance(limit, dict) or not isinstance(usage, dict):
+        raise HTTPException(status_code=502, detail="รูปแบบข้อมูลโควตาจาก LINE ไม่ถูกต้อง")
+    quota_type = limit.get("type")
+    if quota_type not in {"limited", "none"}:
+        raise HTTPException(status_code=502, detail="รูปแบบข้อมูลโควตาจาก LINE ไม่ถูกต้อง")
+    quota_limit = limit.get("value") if quota_type == "limited" else None
+    total_usage = usage.get("totalUsage")
+    if not isinstance(total_usage, int) or total_usage < 0:
+        raise HTTPException(status_code=502, detail="รูปแบบข้อมูลโควตาจาก LINE ไม่ถูกต้อง")
+    if quota_limit is not None and (not isinstance(quota_limit, int) or quota_limit < 0):
+        raise HTTPException(status_code=502, detail="รูปแบบข้อมูลโควตาจาก LINE ไม่ถูกต้อง")
+
+    return {
+        "type": quota_type,
+        "limit": quota_limit,
+        "used": total_usage,
+        "remaining_estimate": max(quota_limit - total_usage, 0) if quota_limit is not None else None,
+        "fetched_at": datetime.now(timezone.utc),
+        "usage_is_approximate": True,
+    }
 
 
 @router.get("/failed", dependencies=[Depends(admin)])

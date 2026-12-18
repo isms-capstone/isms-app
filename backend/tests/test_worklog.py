@@ -269,3 +269,39 @@ def test_non_admin_cannot_view_or_retry_failed_line_message(capture):
         id=999, role=SimpleNamespace(name='Agent'))
     assert client.get('/api/v1/admin/line-messages/failed').status_code == 403
     assert client.post(f'/api/v1/admin/line-messages/{message_id}/retry').status_code == 403
+
+
+def test_admin_can_read_line_quota_and_estimated_remaining(capture, monkeypatch):
+    client, _, _, _, _ = capture
+    monkeypatch.setattr('app.services.line_client.message_quota', lambda: {'type': 'limited', 'value': 200})
+    monkeypatch.setattr('app.services.line_client.message_quota_consumption', lambda: {'totalUsage': 63})
+
+    response = client.get('/api/v1/admin/line-messages/quota')
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload['type'] == 'limited'
+    assert payload['limit'] == 200 and payload['used'] == 63
+    assert payload['remaining_estimate'] == 137
+    assert payload['usage_is_approximate'] is True and payload['fetched_at']
+
+
+def test_line_quota_handles_unlimited_missing_token_and_non_admin(capture, monkeypatch):
+    from app.services.line_client import LineClientError
+
+    client, app, _, _, _ = capture
+    monkeypatch.setattr('app.services.line_client.message_quota', lambda: {'type': 'none'})
+    monkeypatch.setattr('app.services.line_client.message_quota_consumption', lambda: {'totalUsage': 12})
+    unlimited = client.get('/api/v1/admin/line-messages/quota')
+    assert unlimited.status_code == 200
+    assert unlimited.json()['limit'] is None and unlimited.json()['remaining_estimate'] is None
+
+    monkeypatch.setattr('app.services.line_client.message_quota', lambda: (_ for _ in ()).throw(
+        LineClientError('token missing', retryable=False)))
+    unavailable = client.get('/api/v1/admin/line-messages/quota')
+    assert unavailable.status_code == 502 and 'token missing' not in unavailable.text
+
+    from app.api.deps import get_current_user
+    from types import SimpleNamespace
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=999, role=SimpleNamespace(name='Agent'))
+    assert client.get('/api/v1/admin/line-messages/quota').status_code == 403

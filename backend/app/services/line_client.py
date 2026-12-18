@@ -50,3 +50,13 @@ def push(to, text, *, retry_key=None):
 
 def content(message_id):
     return _request(f"/message/{message_id}/content", include_content_type=True, base_url=CONTENT_API)
+
+
+def message_quota():
+    """Return this channel's current monthly message limit from LINE."""
+    return json.loads(_request("/message/quota"))
+
+
+def message_quota_consumption():
+    """Return the current month's LINE message consumption."""
+    return json.loads(_request("/message/quota/consumption"))
