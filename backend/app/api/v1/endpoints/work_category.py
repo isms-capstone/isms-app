@@ -1,6 +1,7 @@
-"""Staff WRK/CAT APIs. External delivery adapters are separate integration work."""
+"""Staff WRK/CAT APIs, including transactional queueing for LINE replies."""
 from datetime import date, datetime, time, timezone
 from typing import Literal
+from uuid import uuid4
 
 from app.api.deps import RoleChecker, require_admin
 from app.api.v1.endpoints.customers import get_record
@@ -8,6 +9,8 @@ from app.api.v1.endpoints.product_configuration import product_case_options
 from app.api.v1.endpoints.tickets import capture_values, commit_edit
 from app.db.models.customer_context import ExamWindow
 from app.db.models.customer import Contact, Organization
+from app.db.models.channel_message import ChannelMessage
+from app.core.config import settings
 from app.db.models.master_data import (
     CauseCode,
     Module,
@@ -71,9 +74,30 @@ def worklog_json(row, actor):
 @router.post('/tickets/{ticket_id}/worklogs', status_code=201)
 def create_worklog(ticket_id: int, body: WorklogCreate, db: Session = Depends(get_db), user=Depends(staff)):
     ticket = locked_ticket(db, ticket_id, user)
+    if body.kind == 'public_reply' and body.channel in ('line_oa', 'line_group'):
+        if not settings.LINE_CHANNEL_ACCESS_TOKEN:
+            raise HTTPException(503, 'ยังไม่ได้ตั้งค่า LINE Channel Access Token')
+        if len(body.body) > 5000:
+            raise HTTPException(422, 'ข้อความ LINE ต้องไม่เกิน 5,000 ตัวอักษร')
+        source_types = ('user',) if body.channel == 'line_oa' else ('group', 'room')
+        inbound = db.scalar(select(ChannelMessage).where(
+            ChannelMessage.channel == 'line', ChannelMessage.ticket_id == ticket_id,
+            ChannelMessage.direction == 'in', ChannelMessage.source_type.in_(source_types),
+            ChannelMessage.source_id.is_not(None),
+        ).order_by(ChannelMessage.created_at.desc(), ChannelMessage.id.desc()).limit(1))
+        if not inbound:
+            raise HTTPException(409, 'เคสนี้ไม่มีผู้รับ LINE ที่ยืนยันได้ กรุณาตรวจสอบข้อความต้นทางก่อนตอบกลับ')
     row = TicketWorklog(ticket_id=ticket_id, actor_id=user.id, **body.model_dump())
     db.add(row)
     db.flush()
+    if body.kind == 'public_reply' and body.channel in ('line_oa', 'line_group'):
+        db.add(ChannelMessage(
+            channel='line', event_id=f'worklog-{row.id}', message_id=None,
+            source_id=inbound.source_id, source_type=inbound.source_type, direction='out',
+            message_type='text', body=body.body,
+            metadata_json={'worklog_id': row.id, 'retry_key': str(uuid4())},
+            ticket_id=ticket_id, status='queued', attempts=0,
+        ))
     db.add(TicketAudit(ticket_id=ticket_id, actor_id=user.id, event='worklog_created',
         changes={'worklog_id': row.id, 'kind': row.kind, 'channel': row.channel}, created_at=row.created_at))
     if not row.is_internal:
@@ -113,8 +137,18 @@ def timeline(ticket_id: int, db: Session = Depends(get_db), offset: int = Query(
     actors = {row.id: row.full_name or row.username for row in db.scalars(select(User))}
     events = [{'id': 'created', 'kind': 'case_created', 'created_at': utc(ticket.created_at),
                'actor_id': ticket.created_by_id, 'actor': actors.get(ticket.created_by_id), 'body': 'สร้างเคส'}]
-    for row in db.scalars(select(TicketWorklog).where(TicketWorklog.ticket_id == ticket_id)):
-        events.append(worklog_json(row, actors.get(row.actor_id)) | {'id': f'worklog-{row.id}'})
+    worklogs = list(db.scalars(select(TicketWorklog).where(TicketWorklog.ticket_id == ticket_id)))
+    line_deliveries = { (row.metadata_json or {}).get('worklog_id'): row
+        for row in db.scalars(select(ChannelMessage).where(
+            ChannelMessage.ticket_id == ticket_id, ChannelMessage.direction == 'out'))
+        if (row.metadata_json or {}).get('worklog_id') is not None }
+    for row in worklogs:
+        event = worklog_json(row, actors.get(row.actor_id)) | {'id': f'worklog-{row.id}'}
+        delivery = line_deliveries.get(row.id)
+        if delivery:
+            event['delivery_status'] = delivery.status
+            event['delivery_error'] = delivery.last_error
+        events.append(event)
     for row in db.scalars(select(TicketStatusHistory).where(TicketStatusHistory.ticket_id == ticket_id)):
         if (row.details or {}).get('event') == 'CASE_CREATED' or row.from_status == row.to_status:
             continue  # Creation has its own event; same-status rows are routing records shown in the routing panel.

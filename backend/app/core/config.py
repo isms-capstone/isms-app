@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     PORTAL_SESSION_HOURS: int = 8
     PORTAL_DEMO_ENABLED: bool = False
     PORTAL_INTAKE_USER_ID: int | None = None
+    LINE_CHANNEL_SECRET: str | None = None
+    LINE_CHANNEL_ACCESS_TOKEN: str | None = None
+    LINE_WEBHOOK_ENABLED: bool = False
 
     # Security
     SECRET_KEY: str = DEVELOPMENT_SECRET

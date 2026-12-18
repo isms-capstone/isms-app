@@ -14,6 +14,8 @@ services:
       MARIADB_PASSWORD: ${MARIADB_PASSWORD:-isms_password}
       MARIADB_DB: ${MARIADB_DB:-isms_db}
       SECRET_KEY: ${SECRET_KEY:-local-development-only-change-before-deploy}
+      LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
       POR_PRODUCTS: ${POR_PRODUCTS:-}
       PORTAL_DIRECTORIES: ${PORTAL_DIRECTORIES:-}
       ATTACHMENT_DIR: /app/uploads/ticket-attachments
@@ -34,6 +36,32 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
+
+  line-worker:
+    image: isms-backend:${ISMS_IMAGE_TAG:-local}
+    restart: always
+    command: ["python", "-m", "app.jobs.line_worker"]
+    healthcheck:
+      disable: true
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      MARIADB_SERVER: db
+      MARIADB_PORT: "3306"
+      MARIADB_USER: ${MARIADB_USER:-isms_user}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-isms_password}
+      MARIADB_DB: ${MARIADB_DB:-isms_db}
+      SECRET_KEY: ${SECRET_KEY:-local-development-only-change-before-deploy}
+      LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_SECURE: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-isms-local}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-isms-local-storage-dev}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
 
   minio:
     image: cgr.dev/chainguard/minio@sha256:fb893e36fc369d41e92f678b17ec27378fa5bf0576aeef7ac15460c13629ab5a

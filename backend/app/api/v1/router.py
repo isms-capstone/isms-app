@@ -86,3 +86,6 @@ api_router.include_router(portal_self_service_router)
 
 from app.api.v1.endpoints.adoption import router as adoption_router
 api_router.include_router(adoption_router)
+
+from app.api.v1.endpoints.line_webhook import router as line_webhook_router
+api_router.include_router(line_webhook_router)

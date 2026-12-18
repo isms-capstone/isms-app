@@ -67,6 +67,44 @@ def store_attachment(db, ticket_id, stream, original_name, uploaded_by_id, allow
     return row, written
 
 
+def store_line_attachment(db, ticket_id, stream, original_name, uploaded_by_id, content_type):
+    """Store a private file downloaded from LINE, keeping only supported safe media types."""
+    from io import BytesIO
+    from uuid import uuid4
+    from app.db.models.ticket_attachment import TicketAttachment
+
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(0)
+    if not size or size > MAX_BYTES:
+        raise HTTPException(413 if size > MAX_BYTES else 422,
+                            'ไฟล์จาก LINE ต้องมีขนาด 1 ไบต์ถึง 25 MB')
+    if content_type in {'audio/mp4', 'audio/m4a', 'audio/aac', 'audio/mpeg'}:
+        mime, thumbnail = content_type, None
+    elif content_type == 'application/octet-stream':
+        # LINE can return generic MIME for uploaded files. Preserve as download-only.
+        mime, thumbnail = content_type, None
+    else:
+        measured_size, mime, thumbnail = inspect_file(stream, original_name)
+        if measured_size != size:
+            raise HTTPException(415, 'ไฟล์จาก LINE ไม่ถูกต้อง')
+    key = f'{ticket_id}/{uuid4().hex}'
+    written = []
+    try:
+        put_object(key, stream, size, mime)
+        written.append(key)
+        if thumbnail:
+            put_object(key + '.thumb.webp', BytesIO(thumbnail), len(thumbnail), 'image/webp')
+            written.append(key + '.thumb.webp')
+    except Exception:
+        discard(written)
+        raise
+    row = TicketAttachment(ticket_id=ticket_id, original_name=original_name[:255],
+        stored_name='minio/' + key, content_type=mime, size_bytes=size, uploaded_by_id=uploaded_by_id)
+    db.add(row)
+    return row, written
+
+
 def discard(keys):
     import logging
 
