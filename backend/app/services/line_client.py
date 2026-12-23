@@ -37,3 +37,9 @@ def download_content(message_id: str) -> tuple[bytes, str | None]:
     response = httpx.get(f"{CONTENT_ROOT}/{message_id}/content", headers=_headers(), timeout=30)
     response.raise_for_status()
     return response.content, response.headers.get("content-type")
+
+
+def quota_used() -> int:
+    response = httpx.get(f"{API_ROOT}/message/quota/consumption", headers=_headers(), timeout=10)
+    response.raise_for_status()
+    return response.json()["totalUsage"]

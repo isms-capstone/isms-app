@@ -1,79 +1,67 @@
-"""Process persisted LINE events without losing them when the worker stops."""
-from datetime import datetime, timezone
+"""python -m app.jobs.line_worker"""
+import logging, time
+from datetime import timedelta
 
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.db.models.portal import ChannelMessage, LineGroupBinding
-from app.db.models.ticket import Ticket, TicketStatus
-from app.db.models.user import User
-from app.api.v1.endpoints.tickets import next_ticket_number
+from app.db.models import customer, customer_context  # noqa: F401  (register FK tables)
+from app.db.models.portal import ChannelMessage
 from app.db.session import SessionLocal
-from app.services.line_group import recent_group_context, should_create_case
+from app.services import line_client, line_features
+from app.services.line_group import purge_unlinked_group_messages
+
+log = logging.getLogger(__name__)
 
 
 def process_once(limit: int = 50) -> int:
-    db = SessionLocal()
-    processed = 0
-    try:
-        rows = db.scalars(
-            select(ChannelMessage)
-            .where(ChannelMessage.status.in_(("received", "retry")))
-            .order_by(ChannelMessage.created_at)
-            .limit(limit)
-            .with_for_update(skip_locked=True)
-        ).all()
-        for message in rows:
-            message.attempts += 1
+    with SessionLocal() as db:
+        ids = db.scalars(select(ChannelMessage.id).where(ChannelMessage.status.in_(("received", "retry")))
+                         .order_by(ChannelMessage.created_at, ChannelMessage.id).limit(limit)).all()
+        for message_id in ids:
             try:
-                # The durable intake step is complete. Case creation is added by
-                # the next LINE slice; keeping the event queued is intentional.
-                if message.group_id and should_create_case(message.payload):
-                    binding = db.get(LineGroupBinding, message.group_id)
-                    if binding is None or not binding.is_active:
-                        message.status = "unbound_group"
-                        message.last_error = "LINE group is not bound to a customer organization"
-                    else:
-                        creator = db.scalar(select(User).where(User.username == "admin"))
-                        if creator is None:
-                            raise RuntimeError("LINE worker requires an active admin/system user")
-                        subject = (message.body or "LINE Group message").strip()[:255]
-                        ticket = Ticket(
-                            ticket_no=next_ticket_number(db, datetime.now(timezone.utc)),
-                            subject=subject or "LINE Group message",
-                            description="\n".join(
-                                f"{row.body}" for row in recent_group_context(
-                                    db, message.group_id, datetime.now(timezone.utc).replace(tzinfo=None),
-                                    hours=2, limit=10
-                                )
-                            ) or "ข้อความจาก LINE Group",
-                            status=TicketStatus.NEW.value,
-                            channel="line_group",
-                            organization_id=binding.organization_id,
-                            created_by_id=creator.id,
-                            reported_at=datetime.now(timezone.utc).replace(tzinfo=None),
-                        )
-                        db.add(ticket)
-                        db.flush()
-                        message.ticket_id = ticket.id
-                        message.status = "case_created"
-                else:
-                    message.status = "processed"
-                message.last_error = None
-            except Exception as exc:  # keep the event for retry
-                message.status = "failed" if message.attempts >= settings.LINE_MAX_RETRIES else "retry"
-                message.last_error = str(exc)
-            processed += 1
-        db.commit()
-        return processed
-    finally:
-        db.close()
+                row = db.scalar(select(ChannelMessage).where(
+                    ChannelMessage.id == message_id, ChannelMessage.status.in_(("received", "retry")))
+                    .with_for_update(skip_locked=True))
+                if row is None:
+                    continue
+                row.attempts += 1
+                reply, token = line_features.handle(db, row), row.reply_token
+                row.last_error = None
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                log.exception("LINE message id=%s failed", message_id)
+                row = db.get(ChannelMessage, message_id)
+                row.attempts += 1
+                row.status = "failed" if row.attempts >= settings.LINE_MAX_RETRIES else "retry"
+                row.last_error = str(exc)[:2000]
+                db.commit()
+                continue
+            if reply and token:
+                try:
+                    line_client.reply_message(token, reply)
+                except Exception:
+                    log.exception("LINE reply failed, message id=%s", message_id)
+        return len(ids)
+
+
+def run_periodic() -> None:
+    with SessionLocal() as db:
+        line_features.queue_notifications(db)
+        line_features.deliver_notifications(db)
+        purge_unlinked_group_messages(
+            db, line_features.utcnow() - timedelta(days=settings.LINE_MESSAGE_RETENTION_DAYS))
 
 
 def run_forever() -> None:
-    import time
+    logging.basicConfig(level=logging.INFO)
     while True:
-        process_once()
+        for job in (process_once, run_periodic):
+            try:
+                job()
+            except Exception:
+                log.exception("LINE worker job failed")
         time.sleep(settings.LINE_WORKER_INTERVAL_SECONDS)
 
 

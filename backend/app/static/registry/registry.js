@@ -1,4 +1,5 @@
 import {mountCustomerAutocomplete} from './autocomplete.js';
+import {lineViews} from './line.js';
 
 const workspace = document.querySelector('#workspace');
 const dialog = document.querySelector('#editor');
@@ -35,7 +36,7 @@ function icon(name) {
   const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', paths[name] || paths.product); svg.append(path); return svg;
 }
 function decorateNavigation() {
-  const names = ['inbox', 'cases', 'unassigned', 'plus', 'product', 'book', 'users', 'chart', 'users', 'product', 'clock', 'settings', 'clock'];
+  const names = ['inbox', 'cases', 'unassigned', 'plus', 'message', 'settings', 'product', 'book', 'users', 'chart', 'users', 'product', 'clock', 'settings', 'clock'];
   document.querySelectorAll('.sidebar nav > .nav').forEach((node, index) => {
     [...node.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).forEach(child => child.remove());
     node.prepend(icon(names[index]));
@@ -429,7 +430,11 @@ async function showCapture() {
   }
   channelLabel.append(channels);
   const more = element('details', null, 'capture-optional'), moreTitle = element('summary', 'รายละเอียดเพิ่มเติม · เติมภายหลังได้');
-  more.append(moreTitle, descriptionLabel, optional);
+  const templateLabel = element('label', 'ใช้เทมเพลต'), template = element('select'); template.append(element('option', 'ไม่ใช้')); template.options[0].value = ''; templateLabel.append(template);
+  let templates = [];
+  request('/master-data/case-templates').then(rows => { templates = rows; rows.forEach(t => { const o = element('option', `${t.name} (${t.default_severity})`); o.value = t.id; template.append(o); }); }).catch(failure);
+  template.addEventListener('change', () => { const t = templates.find(row => String(row.id) === template.value); if (t && !description.value) description.value = t.description || ''; });
+  more.append(moreTitle, templateLabel, descriptionLabel, optional);
   form.append(subjectLabel, existing, channelLabel, ownerLabel, attachmentLabel, dropZone, attachmentList, more, result); card.append(form); formCard.remove();
   const footer = element('footer', null, 'capture-footer'), completion = element('p'), actions = element('div', null, 'actions');
   let saveDraft = false, saving = false;
@@ -512,6 +517,10 @@ async function showCapture() {
         }
       }
       const ticket = await request('/tickets', {method: 'POST', body});
+      if (template.value && !draftRequested) {
+        await request(`/tickets/${ticket.id}/apply-template/${template.value}`, {method: 'POST'})
+          .then(r => { if (!r.category_applied) notify('ใช้ความรุนแรงจากเทมเพลตแล้ว แต่หมวดหมู่ไม่ตรงกับระบบที่เลือก'); }).catch(failure);
+      }
       if (!form.isConnected) return;
       const uploadErrors = [], failedAttachments = [], requestedAttachmentCount = pendingAttachments.length;
       for (const file of pendingAttachments) {
@@ -559,12 +568,13 @@ async function showCapture() {
   mainColumn.append(card); layout.append(mainColumn, preview); workspace.append(layout); updatePreview();
 
 }
+const line = lineViews({request, startView, element, button, notify, showTicket: id => showTicket(id)});
 async function navigate(view) {
   if (!user) return;
   currentView = view;
   document.querySelectorAll('[data-view]').forEach(node => node.classList.toggle('active', node.dataset.view === view));
-  document.querySelector('#breadcrumb').textContent = {customers: 'Customers', products: 'Product Registry', capture: 'สร้างเคส', work: 'งานของฉัน', cases: 'เคสทั้งหมด', unassigned: 'ยังไม่มีผู้รับ'}[view];
-  await ({customers: showCustomers, products: showProducts, capture: showCapture, work: () => showQueue('work'), cases: () => showQueue('cases'), unassigned: () => showQueue('unassigned')}[view])();
+  document.querySelector('#breadcrumb').textContent = {customers: 'Customers', products: 'Product Registry', capture: 'สร้างเคส', work: 'งานของฉัน', cases: 'เคสทั้งหมด', unassigned: 'ยังไม่มีผู้รับ', inbox: 'ข้อความเข้า', line: 'LINE'}[view];
+  await ({customers: showCustomers, products: showProducts, capture: showCapture, work: () => showQueue('work'), cases: () => showQueue('cases'), unassigned: () => showQueue('unassigned'), inbox: () => line.inbox(), line: () => line.settings()}[view])();
 }
 function signOut() {
   ++renderVersion;
@@ -589,6 +599,7 @@ document.querySelector('#login-form').addEventListener('submit', async event => 
     document.querySelectorAll('.admin-navigation').forEach(node => { node.hidden = !user.can_edit_products; });
     await refreshProductNavigation();
     document.querySelector('#notice').hidden = true; await navigate(currentView);
+    const linked = location.hash.match(/^#ticket-(\d+)$/); if (linked) await showTicket(Number(linked[1]));
   } catch (error) { signOut(); failure(error); } finally { submit.disabled = false; }
 });
 document.querySelector('#logout').addEventListener('click', signOut);

@@ -107,3 +107,27 @@ class LineGroupBinding(Base):
     display_name: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class UserLineLink(Base):
+    __tablename__ = "user_line_link"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
+    line_user_id: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class LineLinkCode(Base):
+    __tablename__ = "line_link_code"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
+    code: Mapped[str] = mapped_column(String(6), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preference"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
+    disabled_events: Mapped[list] = mapped_column(JSON)
+
+
+class LineDelivery(Base):
+    __tablename__ = "line_delivery"
+    notification_id: Mapped[int] = mapped_column(ForeignKey("routing_notification.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)

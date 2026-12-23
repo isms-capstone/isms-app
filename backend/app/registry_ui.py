@@ -10,6 +10,10 @@ def mount_registry_ui(app: FastAPI):
     directory = Path(__file__).resolve().parent / "static" / "registry"
     app.mount("/registry/assets", StaticFiles(directory=directory), name="registry-assets")
 
+    @app.get("/quick-capture", include_in_schema=False)
+    def quick_capture_page():
+        return FileResponse(directory / "quick.html", headers={"Cache-Control": "no-store"})
+
     @app.get("/registry", include_in_schema=False)
     def registry_page():
         return FileResponse(directory / "index.html", headers={
