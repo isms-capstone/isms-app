@@ -1,10 +1,13 @@
 """Process persisted LINE events without losing them when the worker stops."""
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 
 from app.core.config import settings
 from app.db.models.portal import ChannelMessage, LineGroupBinding
+from app.db.models.ticket import Ticket, TicketStatus
+from app.db.models.user import User
+from app.api.v1.endpoints.tickets import next_ticket_number
 from app.db.session import SessionLocal
 from app.services.line_group import should_create_case
 
@@ -31,7 +34,24 @@ def process_once(limit: int = 50) -> int:
                         message.status = "unbound_group"
                         message.last_error = "LINE group is not bound to a customer organization"
                     else:
-                        message.status = "case_pending"
+                        creator = db.scalar(select(User).where(User.username == "admin"))
+                        if creator is None:
+                            raise RuntimeError("LINE worker requires an active admin/system user")
+                        subject = (message.body or "LINE Group message").strip()[:255]
+                        ticket = Ticket(
+                            ticket_no=next_ticket_number(db, datetime.now(timezone.utc)),
+                            subject=subject or "LINE Group message",
+                            description=message.body or "ข้อความจาก LINE Group",
+                            status=TicketStatus.NEW.value,
+                            channel="line_group",
+                            organization_id=binding.organization_id,
+                            created_by_id=creator.id,
+                            reported_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                        )
+                        db.add(ticket)
+                        db.flush()
+                        message.ticket_id = ticket.id
+                        message.status = "case_created"
                 else:
                     message.status = "processed"
                 message.last_error = None

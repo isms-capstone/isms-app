@@ -88,6 +88,7 @@ class ChannelMessage(Base):
     event_type: Mapped[str] = mapped_column(String(64))
     sender_id: Mapped[str | None] = mapped_column(String(255), index=True)
     group_id: Mapped[str | None] = mapped_column(String(255), index=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("ticket.id", ondelete="SET NULL"), index=True)
     reply_token: Mapped[str | None] = mapped_column(String(255))
     body: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSON)
