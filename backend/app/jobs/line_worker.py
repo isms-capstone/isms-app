@@ -9,7 +9,7 @@ from app.db.models.ticket import Ticket, TicketStatus
 from app.db.models.user import User
 from app.api.v1.endpoints.tickets import next_ticket_number
 from app.db.session import SessionLocal
-from app.services.line_group import should_create_case
+from app.services.line_group import recent_group_context, should_create_case
 
 
 def process_once(limit: int = 50) -> int:
@@ -41,7 +41,12 @@ def process_once(limit: int = 50) -> int:
                         ticket = Ticket(
                             ticket_no=next_ticket_number(db, datetime.now(timezone.utc)),
                             subject=subject or "LINE Group message",
-                            description=message.body or "ข้อความจาก LINE Group",
+                            description="\n".join(
+                                f"{row.body}" for row in recent_group_context(
+                                    db, message.group_id, datetime.now(timezone.utc).replace(tzinfo=None),
+                                    hours=2, limit=10
+                                )
+                            ) or "ข้อความจาก LINE Group",
                             status=TicketStatus.NEW.value,
                             channel="line_group",
                             organization_id=binding.organization_id,
