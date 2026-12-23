@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.db.models.portal import ChannelMessage
+from app.db.models.portal import ChannelMessage, LineGroupBinding
 from app.db.session import SessionLocal
 from app.services.line_group import should_create_case
 
@@ -26,7 +26,12 @@ def process_once(limit: int = 50) -> int:
                 # The durable intake step is complete. Case creation is added by
                 # the next LINE slice; keeping the event queued is intentional.
                 if message.group_id and should_create_case(message.payload):
-                    message.status = "case_pending"
+                    binding = db.get(LineGroupBinding, message.group_id)
+                    if binding is None or not binding.is_active:
+                        message.status = "unbound_group"
+                        message.last_error = "LINE group is not bound to a customer organization"
+                    else:
+                        message.status = "case_pending"
                 else:
                     message.status = "processed"
                 message.last_error = None

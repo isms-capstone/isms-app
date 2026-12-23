@@ -60,4 +60,4 @@ from app.db.models.work_category import TicketWorklog, TicketAudit, TicketTag, C
 
 from app.db.models.ticket_link import TicketLink
 from app.db.models.portal import (PortalAnnouncement, PortalEmail, PortalIdentity, PortalMagicLink,
-                                  PortalOutbox, PortalSubmission, ChannelMessage)
+                                  PortalOutbox, PortalSubmission, ChannelMessage, LineGroupBinding)
