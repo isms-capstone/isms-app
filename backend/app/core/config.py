@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     LINE_MAX_RETRIES: int = 5
     LINE_GROUP_CONTEXT_MINUTES: int = 10
     LINE_MESSAGE_RETENTION_DAYS: int = 30
+    LINE_WEBHOOK_PUBLIC_URL: str = ""
+    LINE_PORTAL_BASE_URL: str = "http://localhost:3100"
+    LINE_QUOTA_MONTHLY_LIMIT: int = 1000
+    LINE_QUOTA_ALERT_PERCENT: int = 80
 
     @property
     def is_local(self) -> bool:
