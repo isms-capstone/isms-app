@@ -566,3 +566,19 @@
   background: white;
   padding: 8px;
 }
+
+/* Phase 3 dashboards (DSH-03): Metabase embed fills the content area. */
+.report-embed {
+  padding: 0;
+  overflow: hidden;
+}
+.report-embed-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 210px);
+  min-height: 640px;
+  border: 0;
+}
+.weights-table input {
+  width: 6.5rem;
+}

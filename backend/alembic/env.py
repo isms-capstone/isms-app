@@ -25,6 +25,7 @@ from app.db.models.ticket_history import TicketStatusHistory
 
 from app.db.models.automation_rule import AutomationRule
 from app.db.models.routing import TeamRouting, ProductTierRoute, RoutingPolicy, RoutingEvent, TierInterval, RoutingNotification, RoutingJobLease
+from app.db.models import reporting  # noqa: F401  Phase 3 KPI tables
 config = context.config
 
 if config.config_file_name is not None:

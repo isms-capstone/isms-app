@@ -136,13 +136,17 @@ def sync_clock(db, ticket, now):
         db.add(SlaClock(ticket_id=ticket.id, status=ticket.status, started_at=last.ended_at))
 
 
-def measurement(db, ticket, now=None, schedule=None):
+_UNSET = object()
+
+
+def measurement(db, ticket, now=None, schedule=None, rule=_UNSET, intervals=None):
+    """rule/intervals may be passed pre-loaded (reporting refresh); the result is identical."""
     now = now or utcnow()
-    rule = rule_for(db, ticket)
+    rule = rule_for(db, ticket) if rule is _UNSET else rule
     if not rule or ticket.status == "DRAFT":
         return None
     schedule = schedule or schedule_for(db)
-    intervals = intervals_for(db, ticket)
+    intervals = intervals_for(db, ticket) if intervals is None else intervals
     business = ticket.severity != "S1"
     units = {"MINUTES": 60, "HOURS": 3600,
              "BUSINESS_DAYS": schedule.day_seconds if business else 86400}

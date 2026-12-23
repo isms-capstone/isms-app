@@ -24,6 +24,10 @@ import {
   ChevronsUpDown,
   MonitorCog,
   ShieldCheck,
+  LayoutDashboard,
+  Gauge,
+  Building2,
+  Scale,
   type LucideIcon,
 } from "lucide-react";
 import { useSession } from "@/components/providers/session-provider";
@@ -139,9 +143,17 @@ export function Sidebar({
           {
             title: "รายงาน",
             items: [
+              ...(["Executive", "Admin"].includes(session.role)
+                ? [{ label: "ภาพรวมผู้บริหาร", path: "/reports/executive", icon: LayoutDashboard }]
+                : []),
+              { label: "แดชบอร์ดทีม", path: "/reports/team", icon: Gauge },
+              { label: "รายงานรายลูกค้า", path: "/reports/customers", icon: Building2 },
               { label: "เวลาที่ใช้สร้างเคส", path: "/reports/capture-time", icon: Clock3 },
               ...(session.role === "Admin"
                 ? [{ label: "แท็กยอดนิยม", path: "/reports/popular-tags", icon: ChartNoAxesColumn }]
+                : []),
+              ...(session.role !== "Admin"
+                ? [{ label: "น้ำหนักคะแนนภาระงาน", path: "/administration/workload-weights", icon: Scale }]
                 : []),
               ...(session.role === "Team Lead"
                 ? [{ label: "ประวัติการแก้ไขข้อมูล", path: "/administration/audit-log", icon: History }]
@@ -160,6 +172,7 @@ export function Sidebar({
               { label: "SLA และเวลาทำการ", path: "/administration/sla-policies", icon: Clock3 },
               { label: "การส่งต่อเคส (Tier)", path: "/routing/admin", icon: GitBranch },
               { label: "กฎอัตโนมัติ", path: "/administration/automation", icon: Zap },
+              { label: "น้ำหนักคะแนนภาระงาน", path: "/administration/workload-weights", icon: Scale },
               { label: "ประวัติการแก้ไขข้อมูล", path: "/administration/audit-log", icon: History },
             ],
           },

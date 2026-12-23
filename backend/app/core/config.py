@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     PORTAL_DEMO_ENABLED: bool = False
     PORTAL_INTAKE_USER_ID: int | None = None
 
+    # Phase 3 dashboards (DSH-03/06, D-20): browser-facing Metabase address and the
+    # static-embedding secret shared with Metabase. Empty = dashboards not configured.
+    METABASE_SITE_URL: str = ""
+    METABASE_EMBED_SECRET: str = ""
+    METABASE_EMBED_MINUTES: int = 10
+
     # Security
     SECRET_KEY: str = DEVELOPMENT_SECRET
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60

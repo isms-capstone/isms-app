@@ -1,0 +1,42 @@
+# Phase 3 dashboards (DSH-02). Add after the other overlays:
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml \
+#     -f docker-compose.frontend.yml -f docker-compose.routing.yml -f docker-compose.metabase.yml up -d
+# Then run scripts/report_db_user.sh and scripts/metabase_setup.py (docs/P3-KPI-DASHBOARD.md).
+# Metabase reads MariaDB only as isms_report (SELECT on rpt_* views). People never
+# sign in to it: ISMS signs a 10-minute embed link per request (D-20).
+services:
+  metabase:
+    image: metabase/metabase:v0.64.14
+    restart: unless-stopped
+    environment:
+      MB_DB_TYPE: h2
+      MB_DB_FILE: /metabase-data/metabase.db
+      JAVA_OPTS: -Xmx1g
+      MB_SITE_URL: ${METABASE_SITE_URL:-http://localhost:3200}
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+      MB_JETTY_PORT: "3000"
+      TZ: Asia/Bangkok
+      MB_REPORT_TIMEZONE: Asia/Bangkok
+    ports:
+      - "127.0.0.1:3200:3000"
+    volumes:
+      - metabase_data:/metabase-data
+    mem_limit: 2g
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  app:
+    environment:
+      METABASE_SITE_URL: ${METABASE_SITE_URL:-http://localhost:3200}
+      METABASE_EMBED_SECRET: ${METABASE_EMBED_SECRET:-}
+
+volumes:
+  metabase_data:

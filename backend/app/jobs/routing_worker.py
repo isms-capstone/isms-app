@@ -59,6 +59,12 @@ def main():
         except Exception:
             logger.exception("Automatic closure failed")
         try:
+            from app.services.reporting import refresh_reporting
+            with SessionLocal() as db:
+                logger.info("KPI reporting refresh: %s", refresh_reporting(db))
+        except Exception:
+            logger.exception("KPI reporting refresh failed")
+        try:
             from app.services.portal_access import purge_expired_links
             from app.services.portal_mail import deliver_replies
             with SessionLocal() as db:
