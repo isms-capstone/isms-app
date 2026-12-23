@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     MARIADB_PASSWORD: str = "isms_password"
     MARIADB_DB: str = "isms_db"
 
+    # LINE OA integration (P2-LINE-01..10). Disabled until credentials are set.
+    LINE_ENABLED: bool = False
+    LINE_CHANNEL_SECRET: str = ""
+    LINE_CHANNEL_ACCESS_TOKEN: str = ""
+    LINE_WORKER_INTERVAL_SECONDS: int = 2
+    LINE_MAX_RETRIES: int = 5
+    LINE_GROUP_CONTEXT_MINUTES: int = 10
+    LINE_MESSAGE_RETENTION_DAYS: int = 30
+
     @property
     def is_local(self) -> bool:
         return self.APP_ENV.lower() in LOCAL_ENVIRONMENTS
