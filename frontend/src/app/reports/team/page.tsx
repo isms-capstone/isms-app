@@ -7,7 +7,7 @@ export default function TeamDashboard() {
     <ReportEmbed
       dashboard="team"
       title="แดชบอร์ดหัวหน้าทีม"
-      description="คิวที่ต้องจัดการตอนนี้ ภาระงานรายคน เคสรอนาน การเปิดซ้ำ ความครบถ้วนของข้อมูล และความเร็วในการตอบ/แก้ไข"
+      description="เคสที่ต้องรีบจัดการวันนี้ งานของแต่ละคน และทีมตอบลูกค้าได้เร็วแค่ไหน"
       roles={["Team Lead", "Executive", "Admin"]}
     />
   );

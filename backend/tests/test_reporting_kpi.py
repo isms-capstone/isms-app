@@ -55,6 +55,7 @@ from app.db.models.user import Role, Team, User
 from app.db.models.work_category import TicketWorklog
 from app.db.session import get_db
 from app.jobs.metabase_cards import CARDS, DASHBOARDS, Card, Heading, grid_rows
+from app.services.report_summary import month_list, summary
 from app.services.reporting import month_of, refresh_reporting
 from app.services.reporting_views import VIEWS, create_views
 from app.services.sla_engine import measurement
@@ -512,3 +513,54 @@ def test_dashboard_cards_fit_the_grid_and_only_read_report_views():
                 assert "graph.y_axis.axis_enabled" not in str(item.settings)  # one axis per chart
         if "team_id" in parameters:
             assert all("{{team_id}}" in item.sql for item in CARDS if isinstance(item, Card) and item.dashboard == key)
+
+
+def test_summary_cards_match_the_views_and_follow_the_team_lock(world):
+    """Cards above the dashboards: live counts, this month vs last month, scoped like the embed."""
+    factory, ids = world
+    with factory() as db:
+        refresh_reporting(db, NOW)
+        db.commit()
+        result = summary(db, "executive", month="2026-12")
+        assert (result["month_label"], result["previous_label"]) == ("ธ.ค. 2569", "พ.ย. 2569")
+        live = {tile["key"]: tile["value"] for tile in result["now"]}
+        # Open and counted: T4 (pending external), T5 (new, unassigned), T9 (new).
+        assert live["open"] == 3 and live["unassigned"] == 1
+        monthly = {tile["key"]: tile for tile in result["monthly"]}
+        # December: T3, T4, T5, T9; November: T1, T2 (T7 is a duplicate, T6 cancelled, the draft not counted).
+        assert (monthly["cases"]["value"], monthly["cases"]["previous"]) == (4, 2)
+        sla = view(db, "rpt_kpi05_sla", "WHERE month = '2026-11'")
+        assert monthly["sla"]["previous"] == total(sla, "met_cases") / total(sla, "evaluable_cases")
+        assert monthly["sla"]["better"] == "up" and monthly["handoff"]["better"] == "down"
+        only_geta = summary(db, "executive", month="2026-12", product="GetA")
+        assert {tile["key"]: tile["value"] for tile in only_geta["monthly"]}["cases"] == 2  # T3, T4
+        assert month_list("2026-11", datetime(2026, 12, 21))[0] == {"value": "2026-12", "label": "ธ.ค. 2569"}
+
+    app = FastAPI()
+    app.include_router(api_router, prefix="/api/v1")
+    viewer = {}
+
+    def database():
+        with factory() as db:
+            yield db
+
+    def current():
+        with factory() as db:
+            user = db.get(User, viewer["id"])
+            return SimpleNamespace(id=user.id, team_id=user.team_id, role=SimpleNamespace(name=user.role.name))
+
+    app.dependency_overrides[get_db] = database
+    app.dependency_overrides[get_current_user] = current
+    with TestClient(app) as client:
+        viewer["id"] = ids["lead"]
+        own = client.get("/api/v1/reports/summary/team?month=2026-12").json()
+        other = client.get(f"/api/v1/reports/summary/team?month=2026-12&team_id={ids['dev']}").json()
+        assert own == other  # a lead always gets their own team, whatever the browser asks for
+        assert client.get("/api/v1/reports/summary/executive").status_code == 403
+        assert client.get("/api/v1/reports/summary/team?product=Unknown").status_code == 422
+        assert client.get("/api/v1/reports/summary/team?month=2026-13").status_code == 422
+        viewer["id"] = ids["exec"]
+        dev_only = client.get(f"/api/v1/reports/summary/team?month=2026-12&team_id={ids['dev']}").json()
+        assert {tile["key"]: tile["value"] for tile in dev_only["now"]}["unassigned"] == 0
+        viewer["id"] = ids["a"]
+        assert client.get("/api/v1/reports/summary/team").status_code == 403

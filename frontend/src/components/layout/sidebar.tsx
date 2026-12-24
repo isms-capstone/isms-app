@@ -24,7 +24,7 @@ import {
   ChevronsUpDown,
   MonitorCog,
   ShieldCheck,
-  LayoutDashboard,
+  ChartColumnBig,
   Gauge,
   Building2,
   Scale,
@@ -144,7 +144,7 @@ export function Sidebar({
             title: "รายงาน",
             items: [
               ...(["Executive", "Admin"].includes(session.role)
-                ? [{ label: "ภาพรวมผู้บริหาร", path: "/reports/executive", icon: LayoutDashboard }]
+                ? [{ label: "ภาพรวมผู้บริหาร", path: "/reports/executive", icon: ChartColumnBig }]
                 : []),
               { label: "แดชบอร์ดทีม", path: "/reports/team", icon: Gauge },
               { label: "รายงานรายลูกค้า", path: "/reports/customers", icon: Building2 },

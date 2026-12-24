@@ -7,7 +7,7 @@ export default function ExecutiveDashboard() {
     <ReportEmbed
       dashboard="executive"
       title="ภาพรวมผู้บริหาร"
-      description="ปริมาณเคส ภาระงาน SLA ปัญหาที่เกิดซ้ำ งานค้าง การส่งต่อ และช่องทาง เลือกช่วงเดือนและผลิตภัณฑ์ได้ในแดชบอร์ด"
+      description="งานซัพพอร์ตตอนนี้มีอะไรค้าง เดือนนี้เคสเข้ามากแค่ไหน ปิดทันเวลาไหม และลูกค้าเจอปัญหาอะไรบ่อย"
       roles={["Executive", "Admin"]}
     />
   );

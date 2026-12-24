@@ -25,7 +25,8 @@ from app.db.models.reporting import (
 )
 from app.db.models.user import Team, User
 from app.db.session import get_db
-from app.jobs.metabase_cards import grid_rows
+from app.jobs.metabase_cards import PRODUCT_GROUPS, grid_rows
+from app.services.report_summary import first_month, month_list, summary
 from app.services.reporting import load_weights, refresh_reporting
 
 router = APIRouter(dependencies=[Depends(get_current_user)], tags=["Reports & KPI"])
@@ -182,5 +183,23 @@ def embed_link(dashboard: str, db: Database, user: Viewer,
         "team_locked": user.role.name == "Team Lead" and scope is not None,
         "teams": teams,
         "grid_rows": grid_rows(dashboard),  # lets the page size the iframe so it never scrolls inside
+        "months": month_list(first_month(db)),
+        "products": PRODUCT_GROUPS,
         **_refresh_state(db),
     }
+
+
+@router.get("/reports/summary/{dashboard}")
+def report_summary(dashboard: str, db: Database, user: Viewer,
+                   team_id: Annotated[int | None, Query(ge=0)] = None,
+                   month: Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] = None,
+                   product: str | None = None):
+    """Cards above the dashboard, scoped exactly like the embed link (team lock included)."""
+    if dashboard not in DASHBOARD_ROLES:
+        raise HTTPException(404, "ไม่พบแดชบอร์ดนี้")
+    if user.role.name not in DASHBOARD_ROLES[dashboard]:
+        raise HTTPException(403, "บัญชีนี้ไม่มีสิทธิ์ดูแดชบอร์ดนี้")
+    if product is not None and product not in PRODUCT_GROUPS:
+        raise HTTPException(422, "ไม่รู้จักผลิตภัณฑ์นี้")
+    scope = _team_scope(db, user, dashboard, team_id)
+    return summary(db, dashboard, team_id=scope or None, month=month, product=product)

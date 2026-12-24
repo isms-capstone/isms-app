@@ -7,7 +7,7 @@ export default function CustomerReport() {
     <ReportEmbed
       dashboard="customers"
       title="รายงานรายลูกค้า"
-      description="จำนวนเคส เคสที่แก้เสร็จ อัตรา SLA และคะแนนภาระงาน แยกลูกค้าและผลิตภัณฑ์"
+      description="ลูกค้าแต่ละรายแจ้งเรื่องเข้ามากี่เคส ใช้ผลิตภัณฑ์ไหน และเราปิดงานให้ทันเวลาแค่ไหน"
       roles={["Team Lead", "Executive", "Admin"]}
     />
   );
