@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
+from app.jobs.metabase_cards import SLA_TARGET
+
 BANGKOK = ZoneInfo("Asia/Bangkok")
 THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
 
@@ -71,7 +73,8 @@ class _Query:
 def tile(key, label, value, unit, hint, previous=None, better=None, alert=False):
     """better: 'up' or 'down' says which way is good; None for counts that are neither."""
     return {"key": key, "label": label, "value": value, "unit": unit, "hint": hint,
-            "previous": previous, "better": better, "alert": alert and bool(value)}
+            "previous": previous, "better": better, "alert": alert and bool(value),
+            "target": SLA_TARGET if key == "sla" else None}
 
 
 def _monthly(q, month, keys):
@@ -115,8 +118,8 @@ def _live(q, keys):
                     "ใช้เวลาไปแล้วเกิน 75% ของเวลาที่สัญญาไว้", True),
         "s1": ("S1 วิกฤตที่ยังเปิด", metrics + " AND severity = 'S1'", "ระบบใช้งานไม่ได้ทั้งหน่วยงาน", True),
         "unassigned": ("ยังไม่มีคนรับ", metrics + " AND assignee_id IS NULL", "เคสในคิวที่ยังไม่มีผู้รับผิดชอบ", True),
-        "waiting": ("รอนานเกินกำหนด", "SELECT COUNT(*) FROM rpt_live_waiting WHERE {where}",
-                    "รอลูกค้าเกิน 5 วัน หรือรอทีมพัฒนา/ภายนอกเกิน 14 วัน", True),
+        "waiting": ("รอลูกค้า/ทีมอื่นนาน", "SELECT COUNT(*) FROM rpt_live_waiting WHERE {where}",
+                    "รอลูกค้าเกิน 5 วัน หรือรอทีมอื่นเกิน 14 วัน · กดดูเคสที่รอทั้งหมด", True),
         "drafts": ("ร่างที่ยังไม่กรอกต่อ", "SELECT SUM(drafts) FROM rpt_kpi09_drafts WHERE {where}",
                    "บันทึกร่างที่ยังไม่เปิดเป็นเคส (นับทุกผลิตภัณฑ์)", True),
     }

@@ -52,6 +52,10 @@ type QueueProps = {
   initialQuery?: string;
   /** Product code from the URL, e.g. "examplus". */
   product?: string;
+  /** Filters from the URL, e.g. /cases?sla=breached from a report link. */
+  initialFilters?: Partial<Filters>;
+  /** Start on another tab, e.g. "team" for a team lead coming from the team report. */
+  initialScope?: "team";
 };
 
 export function QueueScreen(props: QueueProps) {
@@ -60,7 +64,7 @@ export function QueueScreen(props: QueueProps) {
   return <QueueBody key={session?.role ?? ""} {...props} />;
 }
 
-function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
+function QueueBody({ view = "work", initialQuery = "", product, initialFilters, initialScope }: QueueProps) {
   const { session, preview, href } = useSession();
   const [data, setData] = useState<QueueData | null>(preview ? previewData : null),
     [error, setError] = useState(""),
@@ -68,14 +72,15 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
     [updated, setUpdated] = useState<Date | null>(null);
   const [query, setQuery] = useState(initialQuery),
     [scope, setScope] = useState<Scope>(
-      view === "unassigned"
+      initialScope ??
+      (view === "unassigned"
         ? "unassigned"
         : view === "work" && WORKER_ROLES.has(session?.role ?? "")
           ? "mine"
-          : "open",
+          : "open"),
     ),
-    [filters, setFilters] = useState<Filters>({ ...emptyFilters }),
-    [pending, setPending] = useState<Filters>({ ...emptyFilters }),
+    [filters, setFilters] = useState<Filters>({ ...emptyFilters, ...initialFilters }),
+    [pending, setPending] = useState<Filters>({ ...emptyFilters, ...initialFilters }),
     [drawer, setDrawer] = useState(false),
     [page, setPage] = useState(1),
     [pageSize, setPageSize] = useState(25),
@@ -475,6 +480,8 @@ function QueueBody({ view = "work", initialQuery = "", product }: QueueProps) {
                         { value: "open", label: "เปิดอยู่" },
                         { value: "all", label: "ทุกสถานะ" },
                         { value: "mine", label: "ของฉัน" },
+                        // Shown when a team lead arrives from a team report link (?scope=team).
+                        ...(initialScope === "team" ? [{ value: "team", label: "ทีมของฉัน" }] : []),
                         { value: "unassigned", label: "ยังไม่มีผู้รับ" },
                       ]
                     : [
