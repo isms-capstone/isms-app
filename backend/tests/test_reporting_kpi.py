@@ -54,6 +54,7 @@ from app.db.models.ticket_history import TicketStatusHistory
 from app.db.models.user import Role, Team, User
 from app.db.models.work_category import TicketWorklog
 from app.db.session import get_db
+from app.jobs.metabase_cards import CARDS, DASHBOARDS, Card, Heading, grid_rows
 from app.services.reporting import month_of, refresh_reporting
 from app.services.reporting_views import VIEWS, create_views
 from app.services.sla_engine import measurement
@@ -160,7 +161,7 @@ def world(tmp_path):
                                 from_user_id=source.id, to_user_id=target.id, from_tier=from_tier,
                                 to_tier=to_tier, reason="r", created_at=when))
 
-        complete = dict(category_id=login.id, root_cause_code_id=cause.id, resolution_code_id=solution.id)
+        complete = {"category_id": login.id, "root_cause_code_id": cause.id, "resolution_code_id": solution.id}
         t1 = case("T1", "S1", "portal", "o1", "examplus", a, at(11, 10, 2), "CLOSED",
                   first_response_at=at(11, 10, 2, 10), resolved_at=at(11, 10, 4), closed_at=at(11, 12, 4),
                   **complete)
@@ -467,6 +468,7 @@ def test_signed_dashboard_links_follow_roles_and_lock_the_team(world, monkeypatc
             db.commit()
         executive = claims(client.get("/api/v1/reports/embed/executive"))
         assert executive["resource"] == {"dashboard": 11} and executive["params"] == {}
+        assert client.get("/api/v1/reports/embed/executive").json()["grid_rows"] == grid_rows("executive") > 0
         assert claims(client.get("/api/v1/reports/embed/team"))["params"] == {"team_id": 0}
         chosen = client.get(f"/api/v1/reports/embed/team?team_id={ids['dev']}")
         assert claims(chosen)["params"] == {"team_id": ids["dev"]} and chosen.json()["teams"]
@@ -486,3 +488,27 @@ def test_signed_dashboard_links_follow_roles_and_lock_the_team(world, monkeypatc
         viewer["id"] = ids["admin"]
         assert client.get("/api/v1/reports/embed/unknown").status_code == 404
         assert claims(client.get("/api/v1/reports/embed/executive"))["exp"] > 0
+
+
+def test_dashboard_cards_fit_the_grid_and_only_read_report_views():
+    """DSH-03/04 layout: no overlapping cards, filters match each dashboard, SQL touches rpt_* only."""
+    import re
+
+    for key, (_, parameters) in DASHBOARDS.items():
+        taken = set()
+        for item in CARDS:
+            if item.dashboard != key:
+                continue
+            cells = ([(column, item.row) for column in range(24)] if isinstance(item, Heading) else
+                     [(column, row) for column in range(item.layout[0], item.layout[0] + item.layout[2])
+                      for row in range(item.layout[1], item.layout[1] + item.layout[3])])
+            assert all(0 <= column < 24 for column, _ in cells), item
+            assert not taken & set(cells), f"{key}: overlaps at {item}"
+            taken |= set(cells)
+            if isinstance(item, Card):
+                assert set(re.findall(r"{{(\w+)}}", item.sql)) <= set(parameters), item.title
+                tables = re.findall(r"\b(?:FROM|JOIN)\s+(\w+)", item.sql, re.IGNORECASE)
+                assert tables and all(name.startswith("rpt_") for name in tables), (item.title, tables)
+                assert "graph.y_axis.axis_enabled" not in str(item.settings)  # one axis per chart
+        if "team_id" in parameters:
+            assert all("{{team_id}}" in item.sql for item in CARDS if isinstance(item, Card) and item.dashboard == key)

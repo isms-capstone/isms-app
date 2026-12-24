@@ -25,11 +25,14 @@ from app.db.models.reporting import (
 )
 from app.db.models.user import Team, User
 from app.db.session import get_db
+from app.jobs.metabase_cards import grid_rows
 from app.services.reporting import load_weights, refresh_reporting
 
 router = APIRouter(dependencies=[Depends(get_current_user)], tags=["Reports & KPI"])
 Database = Annotated[Session, Depends(get_db)]
 report_viewer = RoleChecker(["Admin", "Team Lead", "Executive"])
+AdminUser = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(report_viewer)]
 
 WEIGHT_LABELS = {
     "S1": "เคส S1 Critical",
@@ -100,7 +103,7 @@ def get_weights(db: Database):
 
 
 @router.put("/admin/workload-weights")
-def set_weights(body: WeightsInput, db: Database, user: User = Depends(require_admin)):
+def set_weights(body: WeightsInput, db: Database, user: AdminUser):
     unknown = set(body.weights) - set(WEIGHT_DEFAULTS)
     if unknown:
         raise HTTPException(422, f"ไม่รู้จักรายการน้ำหนัก: {', '.join(sorted(unknown))}")
@@ -125,7 +128,7 @@ def set_weights(body: WeightsInput, db: Database, user: User = Depends(require_a
 
 
 @router.post("/reports/refresh")
-def refresh_now(db: Database, user: User = Depends(require_admin)):
+def refresh_now(db: Database, user: AdminUser):
     """Admin: rebuild the KPI tables now instead of waiting for the next worker cycle."""
     result = refresh_reporting(db)
     return {**result, "refreshed_at": utc(result["refreshed_at"])}
@@ -151,8 +154,8 @@ def _team_scope(db, user, dashboard, requested):
 
 
 @router.get("/reports/embed/{dashboard}")
-def embed_link(dashboard: str, db: Database, user: User = Depends(report_viewer),
-               team_id: int | None = Query(None, ge=0)):
+def embed_link(dashboard: str, db: Database, user: Viewer,
+               team_id: Annotated[int | None, Query(ge=0)] = None):
     if dashboard not in DASHBOARD_ROLES:
         raise HTTPException(404, "ไม่พบแดชบอร์ดนี้")
     if user.role.name not in DASHBOARD_ROLES[dashboard]:
@@ -178,5 +181,6 @@ def embed_link(dashboard: str, db: Database, user: User = Depends(report_viewer)
         "team_id": scope,
         "team_locked": user.role.name == "Team Lead" and scope is not None,
         "teams": teams,
+        "grid_rows": grid_rows(dashboard),  # lets the page size the iframe so it never scrolls inside
         **_refresh_state(db),
     }

@@ -10,7 +10,7 @@ weights change (ADM-04).
 import hashlib
 import time
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -34,7 +34,13 @@ from app.db.models.ticket_attachment import TicketAttachment
 from app.db.models.ticket_history import TicketStatusHistory
 from app.db.models.user import Team, User
 from app.db.models.work_category import TicketWorklog
-from app.services.sla_engine import intervals_for, measurement, rule_for, schedule_for, utcnow
+from app.services.sla_engine import (
+    intervals_for,
+    measurement,
+    rule_for,
+    schedule_for,
+    utcnow,
+)
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
 TERMINAL = {"CLOSED", "CANCELLED", "DUPLICATE"}

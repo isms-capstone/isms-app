@@ -14,7 +14,20 @@ type Embed = {
   team_locked: boolean;
   teams: { id: number; name: string }[];
   refreshed_at: string | null;
+  grid_rows: number;
 };
+
+const ROLE_NAMES: Record<string, string> = {
+  Executive: "ผู้บริหาร",
+  Admin: "ผู้ดูแลระบบ",
+  "Team Lead": "หัวหน้าทีม",
+};
+
+/** Metabase grid: 24 columns, row height grows with width (min ~47px) + filter bar and footer. */
+function frameHeight(width: number, rows: number) {
+  if (width < 752 || !rows) return undefined; // Metabase stacks cards on narrow screens: keep CSS height
+  return Math.ceil(rows * Math.max(47, width / 24) + 150);
+}
 
 const when = (value: string | null) =>
   value
@@ -45,6 +58,20 @@ export function ReportEmbed({
     [error, setError] = useState(""),
     [version, setVersion] = useState(0);
   const expires = useRef(0);
+  const [height, setHeight] = useState<number>();
+  const observer = useRef<ResizeObserver | null>(null);
+  const rows = embed?.grid_rows ?? 0;
+  const frameRef = useCallback(
+    (node: HTMLIFrameElement | null) => {
+      observer.current?.disconnect();
+      if (!node) return;
+      const measure = () => setHeight(frameHeight(node.clientWidth, rows));
+      observer.current = new ResizeObserver(measure);
+      observer.current.observe(node);
+      measure();
+    },
+    [rows],
+  );
   const reload = useCallback(() => setVersion((value) => value + 1), []);
 
   useEffect(() => {
@@ -109,7 +136,10 @@ export function ReportEmbed({
       {!allowed ? (
         <section className="surface detail-card" role="alert">
           <h2>ไม่มีสิทธิ์ดูรายงานนี้</h2>
-          <p>รายงานนี้สำหรับ {roles.join(", ")} เท่านั้น</p>
+          <p>
+            รายงานนี้เปิดดูได้เฉพาะ{roles.map((role) => ROLE_NAMES[role] ?? role).join(" ")} หากต้องการดู
+            โปรดติดต่อผู้ดูแลระบบ
+          </p>
         </section>
       ) : error ? (
         <ErrorState message={error} onRetry={reload} />
@@ -117,7 +147,9 @@ export function ReportEmbed({
         <section className="surface report-embed">
           <iframe
             key={embed.url}
+            ref={frameRef}
             src={embed.url}
+            style={height ? { height } : undefined}
             title={title}
             className="report-embed-frame"
             referrerPolicy="no-referrer"

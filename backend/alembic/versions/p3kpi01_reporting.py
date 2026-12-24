@@ -3,11 +3,11 @@
 P3-KPI-01..04, DSH-02, ADM-04. New tables only; existing data is untouched.
 The summary tables fill on the next routing-worker cycle (or POST /reports/refresh).
 """
-from datetime import datetime
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
-from alembic import op
 
+from alembic import op
 from app.services.reporting_views import create_views, drop_views
 
 revision = "p3kpi01_reporting"
@@ -27,7 +27,7 @@ def upgrade():
         sa.Column("updated_at", sa.DateTime, nullable=False),
     )
     op.bulk_insert(weight, [
-        {"component": key, "points": value, "updated_by_id": None, "updated_at": datetime.utcnow()}
+        {"component": key, "points": value, "updated_by_id": None, "updated_at": datetime.now(UTC).replace(tzinfo=None)}
         for key, value in DEFAULT_WEIGHTS.items()
     ])
     op.create_table(
@@ -53,7 +53,7 @@ def upgrade():
         sa.Column("metabase_id", sa.Integer, nullable=False),
         sa.Column("updated_at", sa.DateTime, nullable=False),
     )
-    flag = lambda name: sa.Column(name, sa.Boolean, nullable=False, server_default=sa.false())  # noqa: E731
+    flag = lambda name: sa.Column(name, sa.Boolean, nullable=False, server_default=sa.false())
     op.create_table(
         "rpt_ticket_metrics",
         sa.Column("ticket_id", sa.Integer, sa.ForeignKey("ticket.id", ondelete="CASCADE"), primary_key=True),
